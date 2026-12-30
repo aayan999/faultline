@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -103,11 +103,45 @@ export function verifyPassword(password: string, stored: string): boolean {
 const tokenHash = (token: string) =>
   createHash('sha256').update(`${process.env.SESSION_SECRET || 'faultline-dev-secret'}:${token}`).digest('hex');
 
-export async function createSession(userId: string): Promise<void> {
-  const token = randomBytes(32).toString('base64url');
+const sessionSecret = () => process.env.SESSION_SECRET || 'faultline-dev-secret';
+
+/**
+ * Sessions are signed, self-contained tokens (payload + HMAC), verified
+ * without a database lookup. That matters on serverless hosts where each
+ * instance has its own ephemeral filesystem: a session created by one
+ * instance must still verify on another. The sessions table is kept as a
+ * revocation record for single-node deployments.
+ */
+function signSession(user: SessionUser, expires: Date): string {
+  const payload = Buffer.from(JSON.stringify({ ...user, exp: expires.getTime() })).toString('base64url');
+  const sig = createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySession(token: string): SessionUser | null {
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
+  const a = Buffer.from(sig); const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data.id || !data.email || typeof data.exp !== 'number' || data.exp < Date.now()) return null;
+    return { id: String(data.id), name: String(data.name ?? ''), email: String(data.email) };
+  } catch { return null; }
+}
+
+export async function createSession(userId: string, user?: SessionUser): Promise<void> {
   const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 14);
-  getDb().prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
-    .run(tokenHash(token), userId, expires.toISOString(), now());
+  const profile = user ?? (() => {
+    const row = getDb().prepare('SELECT id, name, email FROM users WHERE id = ?').get(userId);
+    return row ? { id: row.id, name: row.name, email: row.email } : { id: userId, name: '', email: '' };
+  })();
+  const token = signSession(profile, expires);
+  try {
+    getDb().prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
+      .run(tokenHash(token), userId, expires.toISOString(), now());
+  } catch { /* revocation record is best-effort on ephemeral hosts */ }
   const store = await cookies();
   store.set('faultline_session', token, {
     httpOnly: true, sameSite: 'lax', path: '/', expires,
@@ -128,11 +162,13 @@ export async function currentUser(): Promise<SessionUser | null> {
   const store = await cookies();
   const token = store.get('faultline_session')?.value;
   if (!token) return null;
+  const signed = verifySession(token);
+  if (signed) return signed;
+  // Legacy opaque tokens: look the session up in the database.
   const row = getDb().prepare(`
     SELECT u.id, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?
   `).get(tokenHash(token), now()) as SessionUser | undefined;
-  // SQLite rows have a null prototype; Server Components need plain objects.
   return row ? { id: row.id, name: row.name, email: row.email } : null;
 }
 
@@ -233,7 +269,7 @@ export const DEMO_PASSWORD = 'faultline-demo';
 function seedDemo(database: Db): void {
   const existing = database.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL);
   if (existing) return;
-  const userId = newId();
+  const userId = 'demo-user';
   database.prepare('INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(userId, 'Demo Engineer', DEMO_EMAIL, hashPassword(DEMO_PASSWORD), now());
   TEMPLATES.slice(0, 3).forEach((template, i) => {
@@ -241,7 +277,7 @@ function seedDemo(database: Db): void {
     const stamp = new Date(Date.now() - i * 60_000).toISOString();
     database.prepare(`INSERT INTO projects (id, user_id, name, description, topology, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(newId(), userId, template.name, template.description,
+      .run(`demo-${template.id}`, userId, template.name, template.description,
         JSON.stringify(template.topology), stamp, stamp);
   });
 }

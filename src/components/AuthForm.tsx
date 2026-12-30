@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Wordmark } from './Logo';
 
 export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,8 +20,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? 'Something went wrong. Try again.'); return; }
-      router.push('/app');
-      router.refresh();
+      window.location.href = '/app';
     } catch {
       setError('Could not reach the server. Is it still running?');
     } finally { setBusy(false); }
