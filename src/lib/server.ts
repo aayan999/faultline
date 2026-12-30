@@ -62,8 +62,19 @@ export function verifyPassword(password: string, stored: string): boolean {
 // no SESSION_SECRET set, fall back to a per-process random secret so
 // tokens stay unforgeable, at the cost of sessions not surviving across
 // instances until the env var is set.
+// Session signing secret. SESSION_SECRET wins. Without it, derive a stable
+// secret from DATABASE_URL: it is already secret material, identical on
+// every serverless instance, and rotating it invalidates sessions, which is
+// the safe direction. A per-process random fallback broke sign-in in
+// production: the instance that signed the token and the instance serving
+// /app had different secrets, so every login bounced back to /login.
+const derivedSecret = process.env.DATABASE_URL || process.env.POSTGRES_URL
+  ? createHash('sha256')
+      .update(`faultline-session:${process.env.DATABASE_URL || process.env.POSTGRES_URL}`)
+      .digest('hex')
+  : null;
 const fallbackSecret = process.env.NODE_ENV === 'production' || process.env.VERCEL
-  ? randomBytes(32).toString('hex')
+  ? (derivedSecret ?? randomBytes(32).toString('hex'))
   : 'faultline-dev-secret';
 const sessionSecret = () => process.env.SESSION_SECRET || fallbackSecret;
 
