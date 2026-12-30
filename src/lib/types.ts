@@ -43,7 +43,7 @@ export interface Project {
 
 export interface SimulationInput {
   originId: string;
-  /** 0..1 — severity of the originating event. Replicas spread across failure domains blunt it. */
+  /** 0..1, severity of the originating event. Replicas spread across failure domains blunt it. */
   intensity: number;
   /** Monte Carlo repetitions, 25..2000. */
   runs: number;

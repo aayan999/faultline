@@ -57,8 +57,8 @@ export default function LandingPage() {
             </h1>
             <p className="hero-sub">
               Draw the system you actually run. Knock out one component. Faultline replays the
-              cascade hundreds of times — through retries, saturated queues and single points of
-              failure — and tells you what falls, what it costs, and which fix buys the most safety.
+              cascade hundreds of times, through retries, saturated queues and single points of
+              failure, and tells you what falls, what it costs, and which fix buys the most safety.
             </p>
             <div className="hero-ctas">
               <Link className="btn signal" href="/register">Run your first cascade →</Link>
@@ -94,7 +94,7 @@ export default function LandingPage() {
           <div className="steps">
             {[
               ['01', 'Model the truth', 'Place services, databases, caches, queues and the third parties you depend on. Set replicas, capacity, baseline load and how much each one matters. Drag it until it looks like the whiteboard.', 'Topology editor'],
-              ['02', 'Break one thing', 'Pick an origin and an intensity. The engine propagates failure backwards along dependency edges, wave by wave, shaped by coupling, headroom and redundancy — then repeats it hundreds of times with different luck.', 'Monte Carlo engine'],
+              ['02', 'Break one thing', 'Pick an origin and an intensity. The engine propagates failure backwards along dependency edges, wave by wave, shaped by coupling, headroom and redundancy, then repeats it hundreds of times with different luck.', 'Monte Carlo engine'],
               ['03', 'Harden what matters', 'Get a resilience score, expected and worst-case blast radius, the rupee cost of an hour down, and a ranked fix list: the replica, queue or circuit breaker that buys the most safety first.', 'Ranked recommendations'],
             ].map(([num, title, body, tag], i) => (
               <Reveal key={num} delay={i * 90}>
@@ -116,7 +116,7 @@ export default function LandingPage() {
               <h2 style={{ marginTop: 16 }}>A model an engineer<br />can <em>argue with.</em></h2>
               <p>
                 No black box. Every probability in a cascade comes from quantities you set and can
-                defend in a design review. Same seed, same result — reproducible in an interview,
+                defend in a design review. Same seed, same result, reproducible in an interview,
                 a postmortem, or a planning meeting.
               </p>
               <ul className="checklist">

@@ -1,4 +1,4 @@
-# Faultline — Product Requirements
+# Faultline: Product Requirements
 
 ## The problem
 
@@ -30,7 +30,7 @@ visual potential and overnight feasibility.
 | 3 | Incident timeline replay from pasted logs | Parsing real logs reliably overnight is a trap. |
 | 4 | Rate-limiter design lab (token bucket vs sliding window) | Great teaching tool; thinner product story. |
 | 5 | Cache-stampede simulator | One phenomenon, not a product. |
-| 6 | Queue backpressure simulator | Same — a chapter, not a book. |
+| 6 | Queue backpressure simulator | Same, a chapter, not a book. |
 | 7 | SLO error-budget burn-alert lab | Valuable; mostly charts, weak interaction. |
 | 8 | Database index advisor from query plans | Needs real query plans to be credible. |
 | 9 | Schema-migration risk linter (DDL analysis) | Useful CLI; poor visual ceiling. |

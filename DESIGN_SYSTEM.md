@@ -1,24 +1,24 @@
-# Faultline — Design System
+# Faultline: Design System
 
 ## Identity
 
 **Geological survey meets engineering instrument.** Faultline reads an
 architecture like terrain: contour rings are blast radius, the crack is the
 path failure travels, flat ground is safety. The brand mark is a fault crack
-inside a survey tile. The voice is plain, dry and confident — "Chaos
+inside a survey tile. The voice is plain, dry and confident, "Chaos
 engineering, minus the chaos." No hype, no fake statistics, no testimonials.
 
 Three creative directions were explored before choosing:
 
-1. **Survey / topographic** (chosen) — paper, ink, vermilion, contour lines,
+1. **Survey / topographic** (chosen), paper, ink, vermilion, contour lines,
    editorial serif. Distinctive, print-like, impossible to confuse with a
    generic SaaS template.
-2. **Mission control** — dark consoles, phosphor green, telemetry grids.
+2. **Mission control**, dark consoles, phosphor green, telemetry grids.
    Rejected: every observability tool already lives there.
-3. **Blueprint** — cyanotype blue, drafting lines. Rejected: beautiful but
+3. **Blueprint**, cyanotype blue, drafting lines. Rejected: beautiful but
    cold, and blue-on-dark is the default the brief banned.
 
-## Colour (solid only — no gradients, no glow, no glass)
+## Colour (solid only: no gradients, no glow, no glass)
 
 | Token | Value | Role |
 |---|---|---|
@@ -37,10 +37,10 @@ same thing on the landing demo, the canvas, the replay and the risk bars.
 
 ## Typography
 
-- **Fraunces** (serif, optical sizing) — display headlines, scores, numbers
+- **Fraunces** (serif, optical sizing), display headlines, scores, numbers
   that deserve ceremony. Italic vermilion for the one word that matters.
-- **Archivo** — interface and body text.
-- **IBM Plex Mono** — eyebrows, labels, metadata, anything measured.
+- **Archivo**, interface and body text.
+- **IBM Plex Mono**, eyebrows, labels, metadata, anything measured.
   Uppercase, letterspaced, small.
 
 Hierarchy is editorial: huge serif statements, mono annotations, generous
@@ -52,8 +52,8 @@ card grids.
 - Landing: asymmetric hero (copy left, living cascade panel right), marquee
   rule, numbered step rows, split survey section, template index table,
   ink CTA band. No centred hero, no three-column feature grid, no bento.
-- Workspace: three columns — surveyed systems | canvas | simulate/inspect/
-  history — collapsing to a single column under 940 px with the canvas kept
+- Workspace: three columns, surveyed systems | canvas | simulate/inspect/
+  history, collapsing to a single column under 940 px with the canvas kept
   fully usable (SVG scales, touch drag works).
 - Radius: 10–18 px on panels, pills only for buttons/chips. Borders do the
   separation work; shadows appear once (the demo panel) and earn it.
@@ -70,10 +70,10 @@ bar that turns ochre then vermilion as spare capacity vanishes.
 
 Motion explains the product; it never decorates it.
 
-1. **Signature — the living cascade (landing).** A database dies and failure
+1. **Signature, the living cascade (landing).** A database dies and failure
    walks backwards through dependents wave by wave, with expanding shock
    rings, a falling resilience score and a caption per wave. Loops.
-2. **Signature — the scrubbable replay (workspace).** After a run, the median
+2. **Signature, the scrubbable replay (workspace).** After a run, the median
    cascade replays on your own topology: play/pause, drag the wave scrubber,
    read the event log with probabilities and reasons.
 3. Supporting: staggered headline line-rises, scroll reveals, animated
@@ -95,5 +95,5 @@ no horizontal scrolling at 375 px.
 No purple/blue palette, no gradients or gradient text, no glassmorphism, no
 glowing blobs, no nested cards, no fake testimonials or invented customer
 stats (the hero numbers are product facts: 500 runs, 7 kinds, 0 incidents
-caused), no placeholder copy, no dead buttons — every control in the
+caused), no placeholder copy, no dead buttons, every control in the
 workspace does the thing its label says.

@@ -1,11 +1,11 @@
-# Faultline — Architecture
+# Faultline: Architecture
 
 ## System shape
 
 A single Next.js (App Router) application: React Server Components for the
 landing/auth shells, one client workspace, and route handlers as the API.
 SQLite via Node's built-in driver (`node:sqlite`) keeps deployment to one
-process and one file — no native modules, no external services, reproducible
+process and one file, no native modules, no external services, reproducible
 anywhere Node 24 runs.
 
 ```
@@ -35,7 +35,7 @@ makes the numbers reproducible in an interview.
 
 - Edge `A → B` = "A depends on B". Failure propagates to *dependents*
   (reverse edges), wave by wave (BFS layers).
-- Origin: replicas lost ∝ intensity^1.4 × 0.78 — replicas are assumed spread
+- Origin: replicas lost ∝ intensity^1.4 × 0.78, replicas are assumed spread
   across failure domains, so redundancy genuinely blunts even total events.
   Surviving replicas ⇒ *degraded*; none ⇒ *down*.
 - Each wave, a healthy dependent aggregates stress from hurt dependencies
@@ -51,7 +51,7 @@ makes the numbers reproducible in an interview.
   Reported: mean blast, p95 blast, mean/p95 cost
   (`blast × duration × costPerMinute`), per-node down/degraded frequency,
   and the median run's event timeline for replay.
-- Resilience score = `round(100 · (1 − 0.82·meanBlast − 0.18·p95Blast))` —
+- Resilience score = `round(100 · (1 − 0.82·meanBlast − 0.18·p95Blast))` -
   mostly the expected case, with a tail-risk tax.
 
 Graph analysis alongside: **Tarjan articulation points** (structural single
@@ -76,7 +76,7 @@ schema_migrations (version PK, applied_at)
 
 Topology and result are JSON documents: they are always read/written whole,
 versioned by the app, and validated on every write (`validateTopology`).
-Relational columns carry identity, ownership and ordering — the parts queries
+Relational columns carry identity, ownership and ordering, the parts queries
 actually filter on. WAL mode + foreign keys on. Migration is idempotent DDL
 on first use, recorded in `schema_migrations`.
 
@@ -112,7 +112,7 @@ Single-node by design. To scale: move `server.ts` to Postgres (same schema),
 rate limiting and sessions to Redis, and run the engine in a worker queue for
 very large topologies. The pure-engine boundary makes that a deployment
 change, not a rewrite. What would *not* scale unchanged: in-memory rate
-limiting and SQLite write concurrency — both named here rather than hidden.
+limiting and SQLite write concurrency, both named here rather than hidden.
 
 ## Testing
 

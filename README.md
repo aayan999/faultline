@@ -3,8 +3,8 @@
 **See where your system breaks, before production does.**
 
 Faultline is a failure-cascade simulator for real architectures. You model the
-system you actually run — services, databases, caches, queues, gateways and the
-third parties you depend on — then knock out one component. Faultline replays
+system you actually run, services, databases, caches, queues, gateways and the
+third parties you depend on, then knock out one component. Faultline replays
 the cascade hundreds of times (Monte Carlo), shaped by synchronous vs async
 coupling, spare capacity, replica count and component kind, and reports:
 
@@ -13,7 +13,7 @@ coupling, spare capacity, replica count and component kind, and reports:
 - the **expected cost** of the outage in rupees,
 - **per-component failure frequency** across all runs,
 - structural **single points of failure** (articulation points) and betweenness,
-- a **ranked fix list** — the replica, queue, cache or circuit breaker that buys
+- a **ranked fix list**, the replica, queue, cache or circuit breaker that buys
   the most safety first,
 - a **wave-by-wave replay** of the median cascade, scrubbable on the topology.
 
@@ -106,13 +106,13 @@ Copy `.env.example` to `.env.local`. Key variables: `DATABASE_PATH`,
 
 ## Project documents
 
-- [MORNING_SURPRISE.md](MORNING_SURPRISE.md) — the reveal and guided demo
-- [PRD.md](PRD.md) — product requirements and the idea-selection process
-- [ARCHITECTURE.md](ARCHITECTURE.md) — system design, schema, security
-- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — identity, type, colour, motion
-- [docs/API.md](docs/API.md) — HTTP API reference
-- [INTERVIEW_PREP.md](INTERVIEW_PREP.md) — how to explain and defend this project
-- [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) — how it was built, honestly
+- [MORNING_SURPRISE.md](MORNING_SURPRISE.md), the reveal and guided demo
+- [PRD.md](PRD.md), product requirements and the idea-selection process
+- [ARCHITECTURE.md](ARCHITECTURE.md), system design, schema, security
+- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), identity, type, colour, motion
+- [docs/API.md](docs/API.md), HTTP API reference
+- [INTERVIEW_PREP.md](INTERVIEW_PREP.md), how to explain and defend this project
+- [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), how it was built, honestly
 
 ## Honest limitations
 

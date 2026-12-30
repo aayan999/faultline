@@ -1,9 +1,9 @@
-# Faultline — Interview Preparation
+# Faultline: Interview Preparation
 
 ## 30-second explanation
 
 "Faultline is a failure-cascade simulator for software architectures. You
-model your system — services, databases, caches, queues — with replicas,
+model your system, services, databases, caches, queues, with replicas,
 capacity and load, then knock out one component. It runs hundreds of seeded
 Monte Carlo simulations of the failure propagating through dependencies and
 reports a resilience score, blast radius, outage cost, and a ranked list of
@@ -16,7 +16,7 @@ fixes. It's chaos engineering on paper: the argument before the incident."
 2. **Model**: directed dependency graph; failure travels to dependents in
    BFS waves; per-node failure probability from coupling (sync/async),
    headroom, replicas and component kind.
-3. **Evidence**: Monte Carlo with a seeded PRNG — failure frequency per node,
+3. **Evidence**: Monte Carlo with a seeded PRNG, failure frequency per node,
    expected/p95 blast radius, cost model, median-cascade replay.
 4. **Structure**: Tarjan articulation points + Brandes betweenness expose
    single points of failure that simulation alone might miss.
@@ -43,7 +43,7 @@ fixes. It's chaos engineering on paper: the argument before the incident."
 ## Hard problems and how they were solved
 
 1. **Making replicas matter honestly.** If intensity = "fraction of replicas
-   killed", adding replicas to the origin never helps — so the top
+   killed", adding replicas to the origin never helps, so the top
    recommendation would be a lie. Fix: intensity is event severity and
    replicas are spread across failure domains, so loss scales as
    `replicas · intensity^1.4 · 0.78`. A test asserts the score improves.
@@ -52,7 +52,7 @@ fixes. It's chaos engineering on paper: the argument before the incident."
    Each truth is a test, so tuning can't silently break the model.
 3. **Simulating what the user sees**: autosave is debounced, so Run first
    flushes the pending save, then simulates server-side from stored state.
-4. **Median cascade replay**: hundreds of runs, but the user replays one —
+4. **Median cascade replay**: hundreds of runs, but the user replays one -
    the run whose blast radius is closest to the median, with per-event
    probability and a human-readable reason.
 
@@ -69,7 +69,7 @@ JS; 2000-run simulations finish server-side in well under a second.
   prediction. The UI and docs say so.
 - In-memory rate limiting and SQLite are single-node choices; the data layer
   boundary (`server.ts`) is where Postgres/Redis would slot in.
-- JSON documents trade query flexibility for simplicity — correct here
+- JSON documents trade query flexibility for simplicity, correct here
   because topologies are never queried field-by-field.
 
 ## 20 interview questions, with answers
@@ -83,12 +83,12 @@ JS; 2000-run simulations finish server-side in well under a second.
 3. **What's headroom and why does it matter?** Spare capacity fraction.
    It absorbs retry storms and failover load; near-zero headroom is how
    partial failures become total ones.
-4. **Articulation points — algorithm and complexity?** Tarjan DFS with
+4. **Articulation points, algorithm and complexity?** Tarjan DFS with
    discovery times and low-link values, O(V+E). Removing one splits the graph.
 5. **Betweenness?** Brandes' algorithm, O(V·E) unweighted. High betweenness
    = many dependency paths secretly route through one component.
 6. **Why a seeded PRNG?** Reproducibility for reviews/tests; mulberry32 is
-   tiny, fast, and good enough for simulation (not cryptography — that's
+   tiny, fast, and good enough for simulation (not cryptography, that's
    `node:crypto` elsewhere).
 7. **How do you prevent one user reading another's project?** Every query
    filters by `user_id`; misses return 404. Covered by a manual isolation test.
@@ -123,7 +123,7 @@ JS; 2000-run simulations finish server-side in well under a second.
 20. **What would you build next?** Import from docker-compose/K8s manifests,
     AZ-aware failure domains, side-by-side run comparison, shareable reports.
 
-## Resume bullets (accurate — use as-is)
+## Resume bullets (accurate: use as-is)
 
 - Built Faultline, a failure-cascade simulator (Next.js, TypeScript, SQLite)
   that models service topologies and runs seeded Monte Carlo simulations

@@ -23,7 +23,7 @@ import type {
  * shown in an interview can be reproduced exactly.
  */
 
-/** mulberry32 — tiny, fast, seedable PRNG. Determinism beats cleverness here. */
+/** mulberry32, tiny, fast, seedable PRNG. Determinism beats cleverness here. */
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

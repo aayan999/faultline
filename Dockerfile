@@ -1,4 +1,4 @@
-# Faultline — single-container deployment. SQLite lives on a volume.
+# Faultline: single-container deployment. SQLite lives on a volume.
 FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./

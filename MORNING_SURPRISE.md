@@ -3,7 +3,7 @@
 **See where your system breaks, before production does.**
 
 While you slept, I built you a complete product. Not a demo, not a landing
-page with dreams — a working failure-cascade simulator with auth, a topology
+page with dreams, a working failure-cascade simulator with auth, a topology
 editor, a Monte Carlo engine, graph analysis, run history, export, tests and
 Docker. It has its own identity, its own voice, and one honest opinion about
 your database replicas.
@@ -24,7 +24,7 @@ Demo account (seeded automatically, three systems waiting):
 - Email: `demo@faultline.dev`
 - Password: `faultline-demo`
 
-Or register your own account — a starter topology comes with it.
+Or register your own account, a starter topology comes with it.
 Docker alternative: `docker compose up --build`.
 
 ## The five-minute demonstration
@@ -34,12 +34,12 @@ Docker alternative: `docker compose up --build`.
    resilience score falls. That animation is the product in miniature.
 2. **Sign in to the demo.** The Commerce platform opens: storefront, gateway,
    catalog, checkout, orders, Redis, one Postgres primary, a queue, and two
-   third parties. Drag things around. Click Postgres — one replica,
+   third parties. Drag things around. Click Postgres, one replica,
    criticality 5, 16% headroom. You already know where this goes.
 3. **Run the cascade** (origin: Postgres primary, 500 Monte Carlo runs).
    Score: **62/100**. Expected blast radius 33%, worst case 61%, about
    ₹49,564 for a one-hour outage at ₹2,500/minute. Scrub the replay timeline
-   under the canvas — checkout and catalog fall in wave 1.
+   under the canvas, checkout and catalog fall in wave 1.
 4. **Read the fix list.** First recommendation: a second Postgres replica.
    Apply it in Inspect (replicas 1 → 3), re-run, watch the score move.
    The product's core promise, kept in front of you.
@@ -49,7 +49,7 @@ Docker alternative: `docker compose up --build`.
    best system-design lesson I know, and now it's a toggle.
 6. **Make it yours.** Create the Payments ledger or Realtime chat template,
    or a blank canvas. Add a queue, link dependencies, break your own design,
-   export the JSON report. Check History — every run is kept.
+   export the JSON report. Check History, every run is kept.
 
 ## Why this idea
 
@@ -58,7 +58,7 @@ playgrounds, SLO calculators, migration linters. Faultline won because it is
 the only one that is simultaneously a real decision tool for engineers, a
 graph-theory and Monte Carlo showcase for interviews, and a canvas with an
 interaction you will want to play with twice. It also sits exactly on your
-roadmap: backend, distributed systems, system design — the subjects your
+roadmap: backend, distributed systems, system design, the subjects your
 2028 placement will be decided on. Every number in it is something you can
 defend in a design review, because every probability comes from inputs you set.
 
@@ -72,17 +72,17 @@ defend in a design review, because every probability comes from inputs you set.
   the scrubbable wave-by-wave replay on your own topology.
 - **Evidence, not anecdotes.** 500 seeded Monte Carlo runs per simulation:
   failure frequency per component, expected and p95 blast radius and cost,
-  median cascade for replay. Same seed, same result — reproducible.
+  median cascade for replay. Same seed, same result, reproducible.
 - **Structure analysis.** Tarjan articulation points find single points of
   failure; Brandes betweenness finds the component every path runs through.
 - **A fix list ranked by safety bought**, generated from the topology and the
-  simulation evidence — and applying the top fix measurably moves the score.
+  simulation evidence, and applying the top fix measurably moves the score.
 
 ## Key technical achievements
 
 - Pure, deterministic simulation engine (`src/lib/simulation.ts`) with a
   calibrated cascade model: coupling, headroom, replicas, component kind.
-- Next.js + strict TypeScript; SQLite via Node's built-in driver — zero
+- Next.js + strict TypeScript; SQLite via Node's built-in driver, zero
   native dependencies, one-file database, WAL mode, indexed ownership queries.
 - scrypt password hashing, hashed server-side session tokens in HttpOnly
   cookies, per-user isolation (other users' projects 404), rate limiting,
@@ -93,12 +93,12 @@ defend in a design review, because every probability comes from inputs you set.
 
 ## Actual test results (verified overnight)
 
-- `npm run typecheck` — clean (strict TypeScript).
-- `npm test` — **25/25 passed**: RNG determinism, headroom maths, articulation
+- `npm run typecheck`, clean (strict TypeScript).
+- `npm test`, **25/25 passed**: RNG determinism, headroom maths, articulation
   points, betweenness, simulation reproducibility, directional truths
   (database death > cache death; async protects; replicas help), cost maths,
   recommendations, topology validation, password hashing, rate limiting.
-- `npm run build` — production build succeeds; landing static, workspace
+- `npm run build`, production build succeeds; landing static, workspace
   113 kB first-load JS.
 - Live smoke tests against the production server: health OK, demo login,
   commerce cascade = score 62 / blast 33.04% / p95 61.36% / ₹49,564 expected
@@ -118,7 +118,7 @@ defend in a design review, because every probability comes from inputs you set.
   Docker in the build environment).
 - The cascade probabilities are calibrated for **relative comparison**
   ("which fix helps most?"), not absolute prediction of a real incident.
-  The docs say so, and so should you in interviews — it's a strength.
+  The docs say so, and so should you in interviews, it's a strength.
 - Single-node by design: SQLite + in-memory rate limiting. The scaling path
   is documented in ARCHITECTURE.md.
 
@@ -126,10 +126,10 @@ defend in a design review, because every probability comes from inputs you set.
 
 1. Model **BugsaurCode** or **SkillBarter** as a topology and break them.
    That is a portfolio story and an interview story in one.
-2. Read INTERVIEW_PREP.md before your next mock — 20 questions, honest
+2. Read INTERVIEW_PREP.md before your next mock, 20 questions, honest
    answers, resume bullets you can use as-is.
 3. Capture screenshots, then decide: keep it local, or shall we put it on
-   GitHub and Vercel properly (your call, as always — nothing was deployed
+   GitHub and Vercel properly (your call, as always, nothing was deployed
    or pushed overnight).
 
 Sleep well spent, I hope. Now go break something safely.

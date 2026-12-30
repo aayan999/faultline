@@ -337,7 +337,7 @@ export default function Workspace({ user }: { user: User }) {
 
               {result && (
                 <section className="panel-card" style={{ marginTop: 18 }} aria-label="Cascade replay">
-                  <h3>Cascade replay — {result.originLabel} fails</h3>
+                  <h3>Cascade replay, {result.originLabel} fails</h3>
                   <p>Scrub the timeline or press play. Each wave is one hop of failure travelling
                     backwards through dependents. This is the median of {result.input.runs} runs.</p>
                   <div className="timeline-controls">
@@ -401,7 +401,7 @@ export default function Workspace({ user }: { user: User }) {
                   </select>
                 </div>
                 <div className="dark-field">
-                  <label htmlFor="intensity">Intensity — severity of the event</label>
+                  <label htmlFor="intensity">Intensity, severity of the event</label>
                   <input id="intensity" type="range" min={10} max={100} step={5} value={intensity}
                     onChange={(e) => setIntensity(Number(e.target.value))} />
                   <div className="range-row"><span>partial</span><span>{intensity}%</span><span>total</span></div>
@@ -597,7 +597,7 @@ export default function Workspace({ user }: { user: User }) {
               <section className="panel-card">
                 <h3>Nothing selected</h3>
                 <p>Click any component on the canvas to edit its replicas, capacity, load and
-                  criticality — the four numbers the cascade actually respects.</p>
+                  criticality, the four numbers the cascade actually respects.</p>
               </section>
             )
           )}
