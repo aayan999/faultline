@@ -816,3 +816,89 @@ section[id] { scroll-margin-top: 84px; }
   .workspace.focus-mode .canvas-wrap { height: calc(100dvh - 200px); min-height: 420px; }
   .replay-dock.collapsed { height: 36px; }
 }
+
+/* ---------- bigger default diagram: slim replay bar, narrower rails ---------- */
+.ws-grid { grid-template-columns: 216px minmax(0,1fr) 328px; }
+.ws-grid.left-collapsed { grid-template-columns: 44px minmax(0,1fr) 328px; }
+.ws-grid.right-collapsed { grid-template-columns: 216px minmax(0,1fr); }
+.ws-grid.left-collapsed.right-collapsed { grid-template-columns: 44px minmax(0,1fr); }
+.ws-main { padding: 8px 10px; }
+
+/* Left rail, tightened for 216px */
+.ws-side h2 { padding: 0 13px; }
+.search-box { width: calc(100% - 26px); margin: 0 13px 12px; }
+.ws-side .side-note { padding: 0 13px; }
+.project-item { padding: 9px 13px 9px 11px; }
+.template-btn { padding: 9px 13px; }
+.side-head-row { padding-right: 8px; }
+
+/* Right panel, tightened for 328px */
+.ws-panel { padding: 0 16px 24px; }
+.panel-card { padding: 16px 0 18px; }
+.two-col { gap: 10px; }
+.metric { gap: 10px; }
+.rec { padding-left: 34px; }
+.score-row { gap: 14px; }
+.score-dial { width: 100px; height: 100px; }
+
+/* One slim title row: name, save state, checks, actions */
+.ws-title { min-height: 36px; align-items: center; gap: 10px 12px; }
+.ws-title h1 { font-size: 19px; line-height: 1.2; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
+.ws-save-state { display: inline-flex; align-items: center; gap: 6px; flex: none;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ws-muted); }
+.ws-title .topo-warnings { margin-top: 0; max-height: none; overflow: visible; flex: 1 1 auto; }
+.ws-actions { margin-left: auto; flex: none; }
+.ws-actions .btn.small { padding: 6px 11px; font-size: 12.5px; }
+.toolbar { height: 40px; margin-top: 6px; box-sizing: border-box; }
+
+/* Cascade replay: slim bar under the canvas, events overlay above it so
+   expanding never shrinks the diagram. */
+.replay-bar { position: relative; flex: none; height: 44px; margin-top: 8px;
+  background: var(--ws-raised); border: 1px solid var(--ws-line); border-radius: 8px; }
+.replay-bar.pulse { animation: replay-pulse .85s ease-in-out 2; }
+@keyframes replay-pulse {
+  0%, 100% { border-color: var(--ws-line); }
+  50% { border-color: var(--signal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent); }
+}
+.replay-strip { display: flex; align-items: center; gap: 16px; height: 100%; padding: 0 8px 0 14px; }
+.replay-strip h3 { font-size: 13.5px; font-weight: 600; letter-spacing: -.005em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; flex: none; }
+.replay-strip .timeline-controls { flex: 1; min-width: 0; margin: 0; gap: 10px; }
+.replay-strip .play-btn { width: 30px; height: 30px; border-radius: 7px; font-size: 11px; }
+.replay-strip .timeline-controls input[type='range'] { min-width: 0; }
+.replay-toggle { flex: none; }
+.replay-overlay { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 6;
+  max-height: 260px; overflow-y: auto; background: var(--ws-raised);
+  border: 1px solid var(--ws-line-strong); border-radius: 8px; padding: 10px 16px 12px;
+  box-shadow: 0 24px 50px -24px rgba(0,0,0,.55);
+  scrollbar-width: thin; scrollbar-color: var(--ws-line-strong) transparent; }
+.replay-overlay-meta { font-size: 12px; color: var(--ws-muted); padding: 2px 0 4px; }
+.replay-overlay .event-list { max-height: none; overflow: visible; }
+.replay-hint { height: 44px; margin-top: 8px; padding: 0 14px; }
+.toast { bottom: 96px; }
+.workspace.focus-mode .replay-bar { display: none; }
+.workspace.focus-mode .ws-main { padding: 8px 10px; }
+.workspace.focus-mode .toolbar { margin-top: 0; }
+
+@media (max-width: 1180px) {
+  .ws-grid { grid-template-columns: 200px minmax(0,1fr) 304px; }
+  .ws-grid.left-collapsed { grid-template-columns: 44px minmax(0,1fr) 304px; }
+  .ws-grid.right-collapsed { grid-template-columns: 200px minmax(0,1fr); }
+  .ws-grid.left-collapsed.right-collapsed { grid-template-columns: 44px minmax(0,1fr); }
+  .ws-panel { padding: 0 14px 24px; }
+}
+@media (max-width: 940px) {
+  .ws-grid, .ws-grid.left-collapsed, .ws-grid.right-collapsed,
+  .ws-grid.left-collapsed.right-collapsed { grid-template-columns: 1fr; }
+  .ws-main { padding: 8px 10px 12px; }
+  .ws-title h1 { max-width: 70vw; }
+  .ws-actions { margin-left: 0; }
+  .toolbar { height: auto; min-height: 40px; }
+  .replay-strip { gap: 10px; padding: 0 8px 0 12px; }
+  .replay-strip h3 { max-width: 34vw; font-size: 12.5px; }
+  .replay-overlay { max-height: 240px; }
+  .replay-hint { height: auto; min-height: 44px; padding: 8px 12px; }
+  .toast { bottom: 44px; }
+}

@@ -52,7 +52,7 @@ interface Props {
 interface View { k: number; x: number; y: number }
 const FIT: View = { k: 1, x: 0, y: 0 };
 const FIT_MIN = 0.4;
-const FIT_MAX = 1.6;
+const FIT_MAX = 1.75;
 
 export default function TopologyCanvas({
   topology, fitKey, selectedId, selectedEdgeId, connectFrom, snap, states,
@@ -111,10 +111,10 @@ export default function TopologyCanvas({
       minY = Math.min(...nodes.map((n) => n.y)) - NODE_H / 2;
       maxY = Math.max(...nodes.map((n) => n.y)) + NODE_H / 2;
     }
-    // About 60px of breathing room on a large canvas, less on a small one
+    // About 36px of breathing room on a large canvas, less on a small one
     // so the padding never shrinks the diagram below the old letterbox fit.
-    const padX = Math.min(60, Math.max(16, w * 0.045));
-    const padY = Math.min(60, Math.max(16, h * 0.07));
+    const padX = Math.min(36, Math.max(14, w * 0.03));
+    const padY = Math.min(36, Math.max(14, h * 0.045));
     const k = Math.min(FIT_MAX, Math.max(FIT_MIN,
       Math.min((w - padX * 2) / Math.max(1, maxX - minX), (h - padY * 2) / Math.max(1, maxY - minY))));
     fittedRef.current = true;

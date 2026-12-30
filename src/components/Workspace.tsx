@@ -78,7 +78,8 @@ export default function Workspace({ user }: { user: User }) {
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [replayPulse, setReplayPulse] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [past, setPast] = useState<Topology[]>([]);
   const [future, setFuture] = useState<Topology[]>([]);
@@ -101,6 +102,7 @@ export default function Workspace({ user }: { user: User }) {
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coalesce = useRef<{ key: string; time: number }>({ key: '', time: 0 });
 
   const active = projects.find((p) => p.id === activeId) ?? null;
@@ -114,12 +116,12 @@ export default function Workspace({ user }: { user: User }) {
     toastTimer.current = setTimeout(() => setToast(''), 3600);
   }, []);
 
-  // Rail collapse persists across visits; dock choice only for the session.
+  // Rail collapse persists across visits. The replay overlay always starts
+  // closed so the diagram keeps the full canvas height.
   useEffect(() => {
     try {
       setLeftCollapsed(window.localStorage.getItem('faultline-left-collapsed') === '1');
       setRightCollapsed(window.localStorage.getItem('faultline-right-collapsed') === '1');
-      setDockCollapsed(window.sessionStorage.getItem('faultline-dock-collapsed') === '1');
     } catch { /* storage unavailable: defaults stand */ }
   }, []);
 
@@ -135,12 +137,7 @@ export default function Workspace({ user }: { user: User }) {
       return !v;
     });
   }, []);
-  const toggleDock = useCallback(() => {
-    setDockCollapsed((v) => {
-      try { window.sessionStorage.setItem('faultline-dock-collapsed', v ? '0' : '1'); } catch { /* ignore */ }
-      return !v;
-    });
-  }, []);
+  const toggleReplay = useCallback(() => setReplayOpen((v) => !v), []);
 
   const loadHistory = useCallback(async (project: Project) => {
     try {
@@ -214,6 +211,7 @@ export default function Workspace({ user }: { user: User }) {
       if (typing || mod || e.altKey) return;
       if (e.key === 'Escape') {
         if (showShortcuts) setShowShortcuts(false);
+        else if (replayOpen) setReplayOpen(false);
         else if (focusMode) setFocusMode(false);
         else if (connectFrom) setConnectFrom(null);
         else { setSelectedId(null); setSelectedEdgeId(null); }
@@ -294,6 +292,7 @@ export default function Workspace({ user }: { user: User }) {
   async function openProject(project: Project) {
     setActiveId(project.id);
     setSelectedId(null); setSelectedEdgeId(null); setConnectFrom(null); setResult(null); setWave(0);
+    setReplayOpen(false); setReplayPulse(false);
     setPast([]); setFuture([]);
     setOriginId(project.topology.nodes.find((n) => n.kind === 'database')?.id
       ?? project.topology.nodes[0]?.id ?? '');
@@ -472,9 +471,12 @@ export default function Workspace({ user }: { user: User }) {
         }),
       });
       setResult(data.run.result);
-      try {
-        if (window.sessionStorage.getItem('faultline-dock-collapsed') === null) setDockCollapsed(false);
-      } catch { setDockCollapsed(false); }
+      // Fresh runs keep the replay as a slim bar; pulse it once so the
+      // engineer notices where the wave controls landed.
+      setReplayOpen(false);
+      setReplayPulse(true);
+      if (pulseTimer.current) clearTimeout(pulseTimer.current);
+      pulseTimer.current = setTimeout(() => setReplayPulse(false), 1700);
       setHistory((h) => [data.run, ...h]);
       setWave(0); setPlaying(true);
       showToast(`Cascade complete. Resilience ${data.run.result.resilienceScore}/100. Replay it wave by wave.`);
@@ -584,29 +586,29 @@ export default function Workspace({ user }: { user: User }) {
           ) : (
             <>
               <div className="ws-title">
-                <div>
-                  <h1>{active.name}</h1>
-                  <p>{active.description}</p>
-                </div>
+                <h1 title={active.description}>{active.name}</h1>
+                <span className="ws-save-state" aria-live="polite">
+                  <span className={`status-dot ${saveState === 'saved' ? '' : saveState}`} aria-hidden="true" />
+                  {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving' : 'Unsaved'}
+                </span>
+                {warnings.length > 0 && (
+                  <div className="topo-warnings" aria-label="Topology checks">
+                    <span className="topo-warnings-label">Checks</span>
+                    {warnings.map((w) => (
+                      <button key={w.id} className="warning-chip" disabled={!w.nodeId}
+                        title={w.nodeId ? 'Select this component' : undefined}
+                        onClick={() => { if (w.nodeId) { setSelectedId(w.nodeId); setSelectedEdgeId(null); setTab('inspect'); } }}>
+                        ⚠ {w.text}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="ws-actions">
                   <button className="btn ghost small" onClick={() => void renameProject()}>Rename</button>
                   <a className="btn ghost small" href={`/api/projects/${active.id}/export`}>Export report</a>
                   <button className="btn ghost small" onClick={() => void deleteProject()}>Delete</button>
                 </div>
               </div>
-
-              {warnings.length > 0 && (
-                <div className="topo-warnings" aria-label="Topology checks">
-                  <span className="topo-warnings-label">Checks</span>
-                  {warnings.map((w) => (
-                    <button key={w.id} className="warning-chip" disabled={!w.nodeId}
-                      title={w.nodeId ? 'Select this component' : undefined}
-                      onClick={() => { if (w.nodeId) { setSelectedId(w.nodeId); setSelectedEdgeId(null); setTab('inspect'); } }}>
-                      ⚠ {w.text}
-                    </button>
-                  ))}
-                </div>
-              )}
 
               <div className="toolbar" role="toolbar" aria-label="Add components">
                 {(Object.keys(KIND_META) as NodeKind[]).map((kind) => (
@@ -667,20 +669,39 @@ export default function Workspace({ user }: { user: User }) {
               </div>
 
               {result ? (
-                <section className={`replay-dock ${dockCollapsed ? 'collapsed' : ''}`} aria-label="Cascade replay">
-                  <div className="replay-head">
-                    <div className="replay-title">
-                      <h3>Cascade replay, {result.originLabel} fails</h3>
-                      {dockCollapsed
-                        ? <p className="dock-wave">WAVE {wave} / {result.maxWave}</p>
-                        : <p>Median of {result.input.runs} runs. Scrub or press play.</p>}
+                <section className={`replay-bar ${replayOpen ? 'open' : ''} ${replayPulse ? 'pulse' : ''}`}
+                  aria-label="Cascade replay">
+                  {replayOpen && (
+                    <div className="replay-overlay">
+                      <p className="replay-overlay-meta">
+                        Median of {result.input.runs} runs. Events up to wave {wave} of {result.maxWave}.
+                      </p>
+                      <ul className="event-list">
+                        {result.timeline.filter((ev) => ev.wave <= wave).map((ev, i) => {
+                          const node = active.topology.nodes.find((n) => n.id === ev.nodeId);
+                          return (
+                            <li key={i}>
+                              <span className="w">W{ev.wave}</span>
+                              <span>
+                                <strong>{node?.label ?? ev.nodeId}</strong>{' '}
+                                <span className={ev.state === 'down' ? 'st-down' : 'st-degraded'}>
+                                  {ev.state.toUpperCase()}
+                                </span>
+                                <span className="why">{ev.reason} · p={ev.probability}</span>
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {result.timeline.filter((ev) => ev.wave <= wave).length === 0 && (
+                          <li><span className="why">Nothing has fallen yet at wave {wave}.</span></li>
+                        )}
+                      </ul>
                     </div>
-                    <button className="rail-toggle dock-toggle" onClick={toggleDock}
-                      aria-expanded={!dockCollapsed}
-                      aria-label={dockCollapsed ? 'Expand cascade replay' : 'Collapse cascade replay'}
-                      title={dockCollapsed ? 'Expand replay' : 'Collapse replay for a bigger diagram'}>
-                      {dockCollapsed ? '▴' : '▾'}
-                    </button>
+                  )}
+                  <div className="replay-strip">
+                    <h3 title={`Cascade replay, ${result.originLabel} fails`}>
+                      Cascade replay, {result.originLabel} fails
+                    </h3>
                     <div className="timeline-controls">
                       <button className="play-btn" aria-label={playing ? 'Pause replay' : 'Play replay'}
                         onClick={() => {
@@ -694,27 +715,13 @@ export default function Workspace({ user }: { user: User }) {
                         onChange={(e) => { setWave(Number(e.target.value)); setPlaying(false); }} />
                       <span className="wave-label">WAVE {wave} / {result.maxWave}</span>
                     </div>
+                    <button className="rail-toggle replay-toggle" onClick={toggleReplay}
+                      aria-expanded={replayOpen}
+                      aria-label={replayOpen ? 'Hide cascade events' : 'Show cascade events'}
+                      title={replayOpen ? 'Hide events' : 'Show wave events'}>
+                      {replayOpen ? '▾' : '▴'}
+                    </button>
                   </div>
-                  <ul className="event-list">
-                    {result.timeline.filter((ev) => ev.wave <= wave).map((ev, i) => {
-                      const node = active.topology.nodes.find((n) => n.id === ev.nodeId);
-                      return (
-                        <li key={i}>
-                          <span className="w">W{ev.wave}</span>
-                          <span>
-                            <strong>{node?.label ?? ev.nodeId}</strong>{' '}
-                            <span className={ev.state === 'down' ? 'st-down' : 'st-degraded'}>
-                              {ev.state.toUpperCase()}
-                            </span>
-                            <span className="why">{ev.reason} · p={ev.probability}</span>
-                          </span>
-                        </li>
-                      );
-                    })}
-                    {result.timeline.filter((ev) => ev.wave <= wave).length === 0 && (
-                      <li><span className="why">Nothing has fallen yet at wave {wave}.</span></li>
-                    )}
-                  </ul>
                 </section>
               ) : (
                 <div className="replay-hint" aria-hidden="true">
