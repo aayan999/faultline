@@ -869,7 +869,7 @@ section[id] { scroll-margin-top: 84px; }
 .replay-strip .play-btn { width: 30px; height: 30px; border-radius: 7px; font-size: 11px; }
 .replay-strip .timeline-controls input[type='range'] { min-width: 0; }
 .replay-toggle { flex: none; }
-.replay-overlay { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 6;
+.replay-overlay { position: absolute; left: 0; width: min(560px, 100%); bottom: calc(100% + 8px); z-index: 6;
   max-height: 260px; overflow-y: auto; background: var(--ws-raised);
   border: 1px solid var(--ws-line-strong); border-radius: 8px; padding: 10px 16px 12px;
   box-shadow: 0 24px 50px -24px rgba(0,0,0,.55);
@@ -902,3 +902,5 @@ section[id] { scroll-margin-top: 84px; }
   .replay-hint { height: auto; min-height: 44px; padding: 8px 12px; }
   .toast { bottom: 44px; }
 }
+
+@media (max-width: 1500px) { .toolbar .hint { display: none; } }
