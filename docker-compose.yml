@@ -1,0 +1,15 @@
+services:
+  faultline:
+    build: .
+    ports:
+      - "4317:4317"
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string}
+      SEED_DEMO: ${SEED_DEMO:-1}
+      # Set COOKIE_SECURE=1 when serving over HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    volumes:
+      - faultline-data:/app/data
+    restart: unless-stopped
+volumes:
+  faultline-data:

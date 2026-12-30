@@ -1,0 +1,22 @@
+import { NextResponse } from 'next/server';
+import { createSession, createUser, findUserByEmail, rateLimit } from '@/lib/server';
+import { TEMPLATES } from '@/lib/templates';
+import { createProject } from '@/lib/server';
+
+export async function POST(req: Request) {
+  if (!rateLimit(`register:${req.headers.get('x-forwarded-for') ?? 'local'}`, 10, 60_000))
+    return NextResponse.json({ error: 'Too many attempts. Wait a minute.' }, { status: 429 });
+  const body = await req.json().catch(() => null);
+  const name = String(body?.name ?? '').trim();
+  const email = String(body?.email ?? '').trim().toLowerCase();
+  const password = String(body?.password ?? '');
+  if (name.length < 2 || name.length > 60) return NextResponse.json({ error: 'Tell us your name (2 to 60 characters).' }, { status: 400 });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'That email does not look right.' }, { status: 400 });
+  if (password.length < 8) return NextResponse.json({ error: 'Password needs at least 8 characters.' }, { status: 400 });
+  if (findUserByEmail(email)) return NextResponse.json({ error: 'An account with this email already exists. Sign in instead.' }, { status: 409 });
+  const user = createUser(name, email, password);
+  const starter = TEMPLATES[0];
+  createProject(user.id, starter.name, starter.description, starter.topology);
+  await createSession(user.id);
+  return NextResponse.json({ user });
+}
