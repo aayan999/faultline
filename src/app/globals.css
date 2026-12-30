@@ -1197,3 +1197,7 @@ section[id] { scroll-margin-top: 84px; }
 @media (max-width: 940px) {
   .toast, .workspace.focus-mode .toast { bottom: 44px; }
 }
+
+/* delta chips wrap inside panel */
+.delta-chips { max-width: 100%; }
+.delta-chip { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
