@@ -10,8 +10,8 @@ export async function GET(_req: Request, { params }: Ctx) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   const { id } = await params;
-  if (!getProject(user.id, id)) return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
-  return NextResponse.json({ runs: listRuns(user.id, id) });
+  if (!(await getProject(user.id, id))) return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+  return NextResponse.json({ runs: await listRuns(user.id, id) });
 }
 
 export async function POST(req: Request, { params }: Ctx) {
@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!rateLimit(`run:${user.id}`, 60, 60_000))
     return NextResponse.json({ error: 'Simulation rate limit reached. Wait a minute.' }, { status: 429 });
   const { id } = await params;
-  const project = getProject(user.id, id);
+  const project = await getProject(user.id, id);
   if (!project) return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
   const problem = validateTopology(project.topology);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
@@ -42,6 +42,6 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!(input.costPerMinute >= 0 && input.costPerMinute <= 10_000_000))
     return NextResponse.json({ error: 'Cost per minute is out of range.' }, { status: 400 });
   const result = simulate(project.topology, input);
-  const run = saveRun(user.id, id, result);
+  const run = await saveRun(user.id, id, result);
   return NextResponse.json({ run }, { status: 201 });
 }

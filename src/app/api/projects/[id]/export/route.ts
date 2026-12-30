@@ -6,9 +6,9 @@ export async function GET(_req: Request, { params }: Ctx) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   const { id } = await params;
-  const project = getProject(user.id, id);
+  const project = await getProject(user.id, id);
   if (!project) return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
-  const report = { exportedAt: new Date().toISOString(), tool: 'Faultline', project, runs: listRuns(user.id, id, 50) };
+  const report = { exportedAt: new Date().toISOString(), tool: 'Faultline', project, runs: await listRuns(user.id, id, 50) };
   return new NextResponse(JSON.stringify(report, null, 2), {
     headers: {
       'Content-Type': 'application/json',

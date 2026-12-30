@@ -4,9 +4,14 @@
 
 A single Next.js (App Router) application: React Server Components for the
 landing/auth shells, one client workspace, and route handlers as the API.
-SQLite via Node's built-in driver (`node:sqlite`) keeps deployment to one
-process and one file, no native modules, no external services, reproducible
-anywhere Node 24 runs.
+Storage is dual-driver behind one async query interface (`src/lib/db.ts`).
+When `DATABASE_URL` is set, as it is in production on Vercel, the app uses
+Neon Postgres through the serverless HTTP driver, so accounts, topologies,
+and runs persist across deploys and instances. Without it, local and
+Docker runs keep SQLite via Node's built-in driver (`node:sqlite`): one
+file, no native modules, reproducible anywhere Node 24 runs. SQL is
+written once in a shared dialect with `?` placeholders; the Postgres
+driver translates placeholders and `INSERT OR IGNORE` at the boundary.
 
 ```
 Browser
@@ -21,7 +26,8 @@ Next.js route handlers  (/api/*)
   ├─ projects/[id]/export  JSON report
   └─ health
         │
-src/lib/server.ts   data layer: SQLite, sessions, rate limiting, seed
+src/lib/server.ts   data layer: sessions, rate limiting, seed
+src/lib/db.ts       dual-driver storage: Neon Postgres or SQLite
 src/lib/simulation.ts  pure engine: cascade, Monte Carlo, graph analysis
 src/lib/templates.ts   surveyed starter topologies
 src/lib/types.ts       shared contracts (client + server + tests)
@@ -108,17 +114,19 @@ on first use, recorded in `schema_migrations`.
 
 ## Scaling path (honest)
 
-Single-node by design. To scale: move `server.ts` to Postgres (same schema),
-rate limiting and sessions to Redis, and run the engine in a worker queue for
-very large topologies. The pure-engine boundary makes that a deployment
-change, not a rewrite. What would *not* scale unchanged: in-memory rate
-limiting and SQLite write concurrency, both named here rather than hidden.
+Production storage already runs on Neon Postgres with the same schema;
+schema creation and demo seeding are idempotent (`CREATE TABLE IF NOT
+EXISTS`, deterministic demo ids, `ON CONFLICT DO NOTHING`), so concurrent
+cold starts are safe. Remaining scaling steps: rate limiting to a shared
+store such as Redis (it is in-memory per instance today), and the engine
+in a worker queue for very large topologies. The pure-engine boundary
+makes those deployment changes, not rewrites.
 
 ## Testing
 
-Vitest, 25 tests: RNG determinism, headroom maths, articulation points,
+Vitest, 30 tests: RNG determinism, headroom maths, articulation points,
 betweenness sanity, simulation reproducibility, directional truths (database
 death hurts more than cache death; async protects; replicas help; partial
 intensity degrades), cost maths, recommendation presence, topology validation,
-password hashing, rate limiting. Plus a Playwright-core E2E/screenshot script
+password hashing, rate limiting, driver selection and SQL translation. Plus a Playwright-core E2E/screenshot script
 and manual API smoke tests (auth, isolation, export, invalid input).

@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   const password = String(body?.password ?? '');
   if (!rateLimit(`login:${email}`, 12, 60_000))
     return NextResponse.json({ error: 'Too many attempts. Wait a minute.' }, { status: 429 });
-  const user = findUserByEmail(email);
+  const user = await findUserByEmail(email);
   if (!user || !verifyPassword(password, user.password_hash))
     return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
   await createSession(user.id);

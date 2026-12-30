@@ -1,6 +1,17 @@
 # Faultline
 
+[![CI](https://github.com/aayan999/faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/aayan999/faultline/actions/workflows/ci.yml)
+
 **See where your system breaks, before production does.**
+
+**Live demo:** [faultline-sand.vercel.app](https://faultline-sand.vercel.app) ·
+demo account `demo@faultline.dev` / `faultline-demo`
+
+![Faultline landing page in dark mode](screenshots/landing-dark.jpg)
+
+![Faultline workspace: Commerce platform cascade, resilience 62](screenshots/workspace-dark.jpg)
+
+![Faultline workspace in light mode](screenshots/workspace-light.jpg)
 
 Faultline is a failure-cascade simulator for real architectures. You model the
 system you actually run, services, databases, caches, queues, gateways and the
@@ -22,8 +33,11 @@ review, a postmortem, or an interview.
 
 ## Quick start
 
-Requires Node.js 22.5+ (24 recommended; the database uses Node's built-in
-SQLite driver, so there are no native dependencies to compile).
+Requires Node.js 22.5+ (24 recommended). Locally the database is SQLite
+via Node's built-in driver, so there are no native dependencies to
+compile. In production, setting `DATABASE_URL` switches the same data
+layer to Neon Postgres (serverless HTTP driver), so accounts and
+topologies persist across deploys.
 
 ```bash
 npm install
@@ -101,7 +115,8 @@ to expose structural single points of failure. Full detail in
 
 ## Configuration
 
-Copy `.env.example` to `.env.local`. Key variables: `DATABASE_PATH`,
+Copy `.env.example` to `.env.local`. Key variables: `DATABASE_URL`
+(Postgres in production; unset means local SQLite), `DATABASE_PATH`,
 `SESSION_SECRET`, `SEED_DEMO`, `COOKIE_SECURE` (set to `1` behind HTTPS).
 
 ## Project documents
@@ -119,7 +134,9 @@ Copy `.env.example` to `.env.local`. Key variables: `DATABASE_PATH`,
 - The cascade model is a **decision aid, not a physics engine**. Probabilities
   are calibrated for relative comparison ("which fix helps most?"), not as
   absolute predictions of a specific production incident.
-- SQLite + in-memory rate limiting target single-node deployment. The data
-  layer is isolated in `src/lib/server.ts` so Postgres/Redis can replace it.
+- Production data lives in Neon Postgres; local and Docker runs use a
+  SQLite file. Rate limiting is still in-memory per instance, so limits
+  are approximate under serverless scaling. A shared store (Redis) is
+  the documented next step.
 - Screenshots require a local Chromium; the capture script is included and
   doubles as an end-to-end smoke test.

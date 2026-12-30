@@ -82,8 +82,9 @@ defend in a design review, because every probability comes from inputs you set.
 
 - Pure, deterministic simulation engine (`src/lib/simulation.ts`) with a
   calibrated cascade model: coupling, headroom, replicas, component kind.
-- Next.js + strict TypeScript; SQLite via Node's built-in driver, zero
-  native dependencies, one-file database, WAL mode, indexed ownership queries.
+- Next.js + strict TypeScript; dual-driver storage: Neon Postgres in
+  production (persistent across deploys), SQLite via Node's built-in
+  driver locally, indexed ownership queries either way.
 - scrypt password hashing, hashed server-side session tokens in HttpOnly
   cookies, per-user isolation (other users' projects 404), rate limiting,
   server-side validation with compute-bounding caps, security headers.
@@ -119,8 +120,9 @@ defend in a design review, because every probability comes from inputs you set.
 - The cascade probabilities are calibrated for **relative comparison**
   ("which fix helps most?"), not absolute prediction of a real incident.
   The docs say so, and so should you in interviews, it's a strength.
-- Single-node by design: SQLite + in-memory rate limiting. The scaling path
-  is documented in ARCHITECTURE.md.
+- Production data now persists in Neon Postgres; local runs use SQLite.
+  Rate limiting is still in-memory per instance. The scaling path is
+  documented in ARCHITECTURE.md.
 
 ## Suggested next moves
 

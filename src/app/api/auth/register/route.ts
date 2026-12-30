@@ -13,10 +13,10 @@ export async function POST(req: Request) {
   if (name.length < 2 || name.length > 60) return NextResponse.json({ error: 'Tell us your name (2 to 60 characters).' }, { status: 400 });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'That email does not look right.' }, { status: 400 });
   if (password.length < 8) return NextResponse.json({ error: 'Password needs at least 8 characters.' }, { status: 400 });
-  if (findUserByEmail(email)) return NextResponse.json({ error: 'An account with this email already exists. Sign in instead.' }, { status: 409 });
-  const user = createUser(name, email, password);
+  if (await findUserByEmail(email)) return NextResponse.json({ error: 'An account with this email already exists. Sign in instead.' }, { status: 409 });
+  const user = await createUser(name, email, password);
   const starter = TEMPLATES[0];
-  createProject(user.id, starter.name, starter.description, starter.topology);
+  await createProject(user.id, starter.name, starter.description, starter.topology);
   await createSession(user.id);
   return NextResponse.json({ user });
 }
