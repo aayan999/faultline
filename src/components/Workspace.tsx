@@ -68,6 +68,34 @@ function topologyWarnings(topology: Topology): TopoWarning[] {
   return warnings;
 }
 
+const KIND_ORDER: NodeKind[] = ['client', 'gateway', 'service', 'database', 'cache', 'queue', 'external'];
+
+function OriginGlyph({ kind }: { kind: NodeKind }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7 } as const;
+  return (
+    <svg className="origin-glyph" viewBox="-12 -12 24 24" width="18" height="18" aria-hidden="true">
+      {kind === 'client' && (<><circle r="7" {...common} /><circle r="2.4" fill="currentColor" /></>)}
+      {kind === 'gateway' && <path d="M 0 -9 L 9 0 L 0 9 L -9 0 Z" {...common} />}
+      {kind === 'database' && (<><ellipse cx="0" cy="-6" rx="8" ry="3.4" {...common} /><path d="M -8 -6 V 6 A 8 3.4 0 0 0 8 6 V -6" {...common} /></>)}
+      {kind === 'cache' && <path d="M 2 -10 L -6 1 H 0 L -2 10 L 7 -2 H 1 Z" fill="currentColor" />}
+      {kind === 'queue' && (<g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="-8" y1="-6" x2="8" y2="-6" /><line x1="-8" y1="0" x2="4" y2="0" /><line x1="-8" y1="6" x2="8" y2="6" /></g>)}
+      {kind === 'external' && <path d="M -8 -5 L 0 -10 L 8 -5 L 8 5 L 0 10 L -8 5 Z" {...common} />}
+      {kind === 'service' && <rect x="-8" y="-8" width="16" height="16" rx="3" {...common} />}
+    </svg>
+  );
+}
+
+function SectionHead({ index, title, aside }: { index: string; title: string; aside?: string }) {
+  return (
+    <div className="sim-section-head">
+      <span className="sim-section-index">{index}</span>
+      <span className="sim-section-title">{title}</span>
+      <span className="sim-section-rule" aria-hidden="true" />
+      {aside && <span className="sim-section-aside">{aside}</span>}
+    </div>
+  );
+}
+
 export default function Workspace({ user }: { user: User }) {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -85,6 +113,7 @@ export default function Workspace({ user }: { user: User }) {
   const [showMinimap, setShowMinimap] = useState(true);
   const [fitSignal, setFitSignal] = useState(0);
   const [activePreset, setActivePreset] = useState<string | null>(null);
+  const [originSearch, setOriginSearch] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [paletteIndex, setPaletteIndex] = useState(0);
@@ -119,6 +148,18 @@ export default function Workspace({ user }: { user: User }) {
   const selected = active?.topology.nodes.find((n) => n.id === selectedId) ?? null;
   const selectedEdge = active?.topology.edges.find((e) => e.id === selectedEdgeId) ?? null;
   const warnings = useMemo(() => (active ? topologyWarnings(active.topology) : []), [active]);
+  const originNodes = useMemo(() => {
+    if (!active) return [];
+    const q = originSearch.trim().toLowerCase();
+    return [...active.topology.nodes]
+      .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)
+        || b.criticality - a.criticality || a.label.localeCompare(b.label))
+      .filter((n) => !q || n.label.toLowerCase().includes(q) || n.kind.includes(q));
+  }, [active, originSearch]);
+  const severityWord = intensity >= 100 ? 'total failure'
+    : intensity >= 75 ? 'severe failure'
+    : intensity >= 50 ? 'major failure'
+    : intensity >= 25 ? 'partial failure' : 'minor degradation';
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -362,6 +403,7 @@ export default function Workspace({ user }: { user: User }) {
   type ScenarioPreset = {
     id: string;
     label: string;
+    sub: string;
     disabledReason?: string;
     apply: () => void;
   };
@@ -377,22 +419,22 @@ export default function Workspace({ user }: { user: User }) {
       .sort((a, b) => b.criticality - a.criticality || a.label.localeCompare(b.label))[0];
     return [
       {
-        id: 'database-outage', label: 'Database outage',
+        id: 'database-outage', label: 'Database outage', sub: database ? `${database.label} · 100%` : 'first database · 100%',
         disabledReason: database ? undefined : 'No database in this topology',
         apply: () => { if (database) { setOriginId(database.id); setIntensity(100); } },
       },
       {
-        id: 'cache-loss', label: 'Cache loss',
+        id: 'cache-loss', label: 'Cache loss', sub: cache ? `${cache.label} · 100%` : 'first cache · 100%',
         disabledReason: cache ? undefined : 'No cache in this topology',
         apply: () => { if (cache) { setOriginId(cache.id); setIntensity(100); } },
       },
       {
-        id: 'partial-degradation', label: 'Partial degradation',
+        id: 'partial-degradation', label: 'Partial degradation', sub: origin ? `${origin.label} · 40%` : 'current origin · 40%',
         disabledReason: origin ? undefined : 'Choose a failure origin first',
         apply: () => setIntensity(40),
       },
       {
-        id: 'traffic-spike', label: 'Traffic spike',
+        id: 'traffic-spike', label: 'Traffic spike', sub: '30% · 30 min',
         disabledReason: origin ? undefined : 'Choose a failure origin first',
         apply: () => {
           setIntensity(30);
@@ -401,7 +443,7 @@ export default function Workspace({ user }: { user: User }) {
         },
       },
       {
-        id: 'az-failure', label: 'AZ failure',
+        id: 'az-failure', label: 'AZ failure', sub: azTarget ? `${azTarget.label} · 80%` : 'single replica · 80%',
         disabledReason: azTarget ? undefined : 'No single-replica component to knock out',
         apply: () => { if (azTarget) { setOriginId(azTarget.id); setIntensity(80); } },
       },
@@ -411,7 +453,7 @@ export default function Workspace({ user }: { user: User }) {
   async function openProject(project: Project) {
     setActiveId(project.id);
     setSelectedId(null); setSelectedEdgeId(null); setConnectFrom(null); setResult(null); setWave(0);
-    setReplayOpen(false); setReplayPulse(false); setActivePreset(null);
+    setReplayOpen(false); setReplayPulse(false); setActivePreset(null); setOriginSearch('');
     setPast([]); setFuture([]);
     setOriginId(project.topology.nodes.find((n) => n.kind === 'database')?.id
       ?? project.topology.nodes[0]?.id ?? '');
@@ -985,59 +1027,152 @@ export default function Workspace({ user }: { user: User }) {
 
           {tab === 'simulate' && active && (
             <>
-              <section className="panel-card">
-                <h3>Break one thing</h3>
-                <p>Choose the origin. Everything else is evidence.</p>
-                <div style={{ height: 12 }} />
-                <div className="preset-row" role="group" aria-label="Scenario presets">
-                  {scenarioPresets().map((preset) => (
-                    <button key={preset.id} type="button"
-                      className={`preset-chip ${activePreset === preset.id ? 'on' : ''}`}
-                      aria-pressed={activePreset === preset.id}
-                      disabled={!!preset.disabledReason}
-                      title={preset.disabledReason ?? `Apply preset: ${preset.label}`}
-                      onClick={() => { preset.apply(); setActivePreset(preset.id); }}>
-                      {preset.label}
-                    </button>
-                  ))}
+              <section className="panel-card sim-console" aria-label="Cascade controls">
+                <div className="sim-title-row">
+                  <h3>Break one thing</h3>
+                  <span className="sim-title-meta">seed 42</span>
                 </div>
-                <div style={{ height: 14 }} />
-                <div className="dark-field">
-                  <label htmlFor="origin">Failure starts at</label>
-                  <select id="origin" value={originId}
-                    onChange={(e) => { setOriginId(e.target.value); setActivePreset(null); }}>
-                    {active.topology.nodes.map((n) => (
-                      <option key={n.id} value={n.id}>{n.label} ({KIND_META[n.kind].label})</option>
+                <p className="sim-lede">Choose the origin. Everything else is evidence.</p>
+
+                <div className="sim-section">
+                  <SectionHead index="01" title="Scenario" aside="preset" />
+                  <div className="preset-grid" role="group" aria-label="Scenario presets">
+                    {scenarioPresets().map((preset) => (
+                      <button key={preset.id} type="button"
+                        className={`preset-tile ${activePreset === preset.id ? 'on' : ''}`}
+                        aria-pressed={activePreset === preset.id}
+                        disabled={!!preset.disabledReason}
+                        title={preset.disabledReason ?? `Apply preset: ${preset.label}`}
+                        onClick={() => { preset.apply(); setActivePreset(preset.id); }}>
+                        <span className="preset-tile-label">{preset.label}</span>
+                        <span className="preset-tile-sub">{preset.sub}</span>
+                      </button>
                     ))}
-                  </select>
+                  </div>
+                  {!result && (
+                    <ol className="first-run sim-checklist" aria-label="Getting started">
+                      <li className={originId ? 'done' : ''}>
+                        <span className="step-mark" aria-hidden="true">{originId ? '✓' : '1'}</span>
+                        <span><b>Pick the origin.</b> The component you secretly worry about at 3 a.m.</span>
+                      </li>
+                      <li>
+                        <span className="step-mark" aria-hidden="true">2</span>
+                        <span><b>Run the cascade.</b> Then replay the median failure wave by wave.</span>
+                      </li>
+                      <li>
+                        <span className="step-mark" aria-hidden="true">3</span>
+                        <span><b>Apply the top fix and re-run.</b> Watch the resilience score move.</span>
+                      </li>
+                    </ol>
+                  )}
                 </div>
-                <div className="dark-field">
-                  <label htmlFor="intensity">Intensity, severity of the event</label>
-                  <input id="intensity" type="range" min={10} max={100} step={5} value={intensity}
+
+                <div className="sim-section">
+                  <SectionHead index="02" title="Origin" aside={`${active.topology.nodes.length} components`} />
+                  {active.topology.nodes.length > 8 && (
+                    <input className="origin-search" type="search" value={originSearch}
+                      onChange={(e) => setOriginSearch(e.target.value)}
+                      placeholder="Filter components" aria-label="Filter origin components" />
+                  )}
+                  <div className="origin-list" role="group" aria-label="Failure origin">
+                    {originNodes.map((n) => {
+                      const spare = Math.round(Math.max(0, Math.min(1,
+                        1 - n.load / Math.max(1, n.capacity * n.replicas))) * 100);
+                      const on = originId === n.id;
+                      return (
+                        <button key={n.id} type="button" aria-pressed={on}
+                          className={`origin-row ${on ? 'on' : ''}`}
+                          title={`Fail ${n.label} (${KIND_META[n.kind].label})`}
+                          onClick={() => {
+                            setOriginId(n.id); setActivePreset(null);
+                            setSelectedId(n.id); setSelectedEdgeId(null);
+                          }}>
+                          <OriginGlyph kind={n.kind} />
+                          <span className="origin-row-main">
+                            <span className="origin-row-label">{n.label}</span>
+                            <span className="origin-row-kind">{KIND_META[n.kind].label}</span>
+                          </span>
+                          <span className="origin-row-meta">×{n.replicas} · C{n.criticality} · {spare}% spare</span>
+                        </button>
+                      );
+                    })}
+                    {originNodes.length === 0 && (
+                      <p className="origin-empty">No component matches that filter.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="sim-section">
+                  <SectionHead index="03" title="Severity" aside={severityWord} />
+                  <div className="segmented" role="group" aria-label="Intensity presets">
+                    {[25, 50, 75, 100].map((v) => (
+                      <button key={v} type="button" aria-pressed={intensity === v}
+                        className={intensity === v ? 'on' : ''}
+                        onClick={() => { setIntensity(v); setActivePreset(null); }}>
+                        {v}%
+                      </button>
+                    ))}
+                  </div>
+                  <div className="severity-readout" aria-live="polite">
+                    <b>{intensity}%</b><span>{severityWord}</span>
+                  </div>
+                  <div className="severity-bar" aria-hidden="true">
+                    <i style={{ width: `${intensity}%` }} />
+                  </div>
+                  <input id="intensity" className="severity-slider" type="range" min={10} max={100} step={5}
+                    value={intensity} aria-label="Intensity, severity of the event"
                     onChange={(e) => { setIntensity(Number(e.target.value)); setActivePreset(null); }} />
-                  <div className="range-row"><span>partial</span><span>{intensity}%</span><span>total</span></div>
+                  <div className="range-row"><span>partial</span><span>total</span></div>
                 </div>
-                <div className="two-col">
-                  <div className="dark-field">
-                    <label htmlFor="runs">Monte Carlo runs</label>
-                    <select id="runs" value={runsCount} onChange={(e) => setRunsCount(Number(e.target.value))}>
-                      {[100, 250, 500, 1000, 2000].map((v) => <option key={v} value={v}>{v}</option>)}
-                    </select>
+
+                <div className="sim-section">
+                  <SectionHead index="04" title="Run parameters" aside="monte carlo" />
+                  <div className="sim-param">
+                    <span className="sim-param-label" id="runs-label">Runs</span>
+                    <div className="segmented" role="group" aria-labelledby="runs-label">
+                      {[100, 500, 1000, 2000].map((v) => (
+                        <button key={v} type="button" aria-pressed={runsCount === v}
+                          className={runsCount === v ? 'on' : ''}
+                          onClick={() => setRunsCount(v)}>
+                          {v}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="dark-field">
-                    <label htmlFor="duration">Outage minutes</label>
-                    <input id="duration" type="number" min={1} max={10080} value={duration}
-                      onChange={(e) => { setDuration(Number(e.target.value)); setActivePreset(null); }} />
+                  <div className="sim-param-grid">
+                    <div className="sim-param">
+                      <label className="sim-param-label" htmlFor="duration">Outage</label>
+                      <div className="stepper">
+                        <button type="button" aria-label="Decrease outage duration"
+                          onClick={() => { setDuration((d) => Math.max(1, d - 5)); setActivePreset(null); }}>−</button>
+                        <span className="stepper-value">
+                          <input id="duration" type="number" min={1} max={10080} value={duration}
+                            onChange={(e) => { setDuration(Number(e.target.value)); setActivePreset(null); }} />
+                          <span>min</span>
+                        </span>
+                        <button type="button" aria-label="Increase outage duration"
+                          onClick={() => { setDuration((d) => Math.min(10080, d + 5)); setActivePreset(null); }}>+</button>
+                      </div>
+                    </div>
+                    <div className="sim-param">
+                      <label className="sim-param-label" htmlFor="cost">Cost / min</label>
+                      <div className="cost-input">
+                        <span aria-hidden="true">₹</span>
+                        <input id="cost" type="text" inputMode="numeric" value={cost.toLocaleString('en-IN')}
+                          aria-label="Cost per minute of full outage in rupees"
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/[^0-9]/g, '');
+                            setCost(digits ? Number(digits) : 0); setActivePreset(null);
+                          }} />
+                      </div>
+                    </div>
                   </div>
+                  <button className="btn signal run-btn sim-run" onClick={() => void runSimulation()} disabled={running}>
+                    {running
+                      ? <span className="spinner" aria-label="Simulating" />
+                      : (<><span>Run the cascade</span><span className="sim-run-seed">seed 42 · reproducible</span></>)}
+                  </button>
                 </div>
-                <div className="dark-field">
-                  <label htmlFor="cost">Cost per minute of full outage (₹)</label>
-                  <input id="cost" type="number" min={0} value={cost}
-                    onChange={(e) => { setCost(Number(e.target.value)); setActivePreset(null); }} />
-                </div>
-                <button className="btn signal run-btn" onClick={() => void runSimulation()} disabled={running}>
-                  {running ? <span className="spinner" aria-label="Simulating" /> : 'Run the cascade →'}
-                </button>
               </section>
 
               {result ? (
@@ -1132,28 +1267,7 @@ export default function Workspace({ user }: { user: User }) {
                     })}
                   </section>
                 </>
-              ) : (
-                <section className="panel-card" aria-label="Getting started">
-                  <h3>First cascade</h3>
-                  <ol className="first-run">
-                    <li className={originId ? 'done' : ''}>
-                      <span className="step-mark" aria-hidden="true">{originId ? '✓' : '1'}</span>
-                      <span><b>Pick the origin.</b> The component you secretly worry about at 3 a.m.
-                        The database is usually the honest answer.</span>
-                    </li>
-                    <li>
-                      <span className="step-mark" aria-hidden="true">2</span>
-                      <span><b>Run the cascade.</b> 500 Monte Carlo runs, then replay the median
-                        failure wave by wave under the canvas.</span>
-                    </li>
-                    <li>
-                      <span className="step-mark" aria-hidden="true">3</span>
-                      <span><b>Apply the top fix and re-run.</b> Watch the resilience score move.
-                        That delta is your argument in the design review.</span>
-                    </li>
-                  </ol>
-                </section>
-              )}
+              ) : null}
             </>
           )}
 
