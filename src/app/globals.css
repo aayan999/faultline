@@ -1118,3 +1118,82 @@ section[id] { scroll-margin-top: 84px; }
 .score-row { align-items: flex-start; }
 .delta-chips { max-width: 100%; }
 .metric { padding: 8px 0; }
+
+/* ---------- simulate panel QA fixes: fit 328px, states, contrast ---------- */
+/* Real width fixes first: every grid/flex child can shrink below content. */
+.ws-panel { min-width: 0; overflow-x: hidden; scroll-padding-top: 54px; }
+.ws-panel .panel-card, .sim-console, .sim-section, .sim-results-wrap,
+.sim-results { min-width: 0; max-width: 100%; }
+.ws-panel .panel-card, .sim-section { scroll-margin-top: 54px; }
+.preset-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.preset-tile { padding: 8px 9px; }
+.preset-tile-label, .preset-tile-sub {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.preset-tile-sub { line-height: 1.35; }
+.origin-search { max-width: 100%; }
+.origin-list { position: relative; overflow-x: hidden; max-width: 100%; }
+.origin-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto; gap: 6px;
+  padding: 7px 8px 7px 6px; max-width: 100%;
+}
+.origin-glyph { width: 16px; height: 16px; }
+.origin-row-label { font-size: 13px; }
+.origin-row-meta { letter-spacing: 0; }
+.segmented { grid-auto-columns: minmax(0, 1fr); max-width: 100%; }
+.segmented button { min-width: 0; padding-inline: 1px; }
+.segmented button.on {
+  background: var(--ws-raised-2); color: var(--ws-text); font-weight: 800;
+  box-shadow: inset 0 -3px 0 var(--signal);
+}
+.origin-row.on {
+  background: color-mix(in srgb, var(--signal) 13%, var(--ws-raised-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 38%, transparent);
+}
+.sim-param { min-width: 0; }
+.sim-param-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sim-param-grid .sim-param { padding-right: 10px; }
+.sim-param-grid .sim-param + .sim-param { padding-left: 10px; }
+.stepper, .cost-input { width: 100%; min-width: 0; }
+.stepper { grid-template-columns: 28px minmax(0, 1fr) 28px; }
+.stepper > button { min-width: 0; padding-inline: 0; }
+.stepper-value { min-width: 0; gap: 3px; }
+.stepper-value input { width: min(44px, 100%); min-width: 0; flex: 0 1 auto; }
+.cost-input { padding-inline: 9px; }
+.cost-input input { width: 100%; }
+.sim-run {
+  width: 100%; max-width: 100%; min-width: 0; gap: 8px; padding-inline: 12px;
+}
+.sim-run > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.score-row > div:last-child { min-width: 0; }
+.delta-chip { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Stale results: explain, then dim only the result body. */
+.previous-run-tag {
+  display: inline-flex; margin-top: 14px; padding: 4px 8px;
+  border: 1px solid var(--signal); border-radius: 4px;
+  font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ws-danger-text);
+  background: var(--ws-danger-bg); max-width: 100%;
+}
+.sim-results.stale { opacity: .68; }
+.sim-results { transition: opacity .18s ease; }
+
+/* Micro-label contrast: one step up from faint in both themes. */
+.sim-title-meta, .sim-section-aside, .origin-row-kind,
+.sim-console .range-row, .stepper-value span, .origin-glyph {
+  color: var(--ws-muted);
+}
+.origin-search::placeholder { color: var(--ws-muted); }
+.preset-tile-sub, .origin-row-meta { color: var(--ws-muted); }
+.origin-row.on .origin-row-kind, .origin-row.on .origin-row-meta {
+  color: var(--ws-text-2);
+}
+
+/* Toast clears the canvas legend and replay bar; hint only with real room. */
+.toast { bottom: 148px; }
+.workspace.focus-mode .toast { bottom: 96px; }
+@media (max-width: 2100px) { .toolbar .hint { display: none; } }
+@media (max-width: 940px) {
+  .toast, .workspace.focus-mode .toast { bottom: 44px; }
+}

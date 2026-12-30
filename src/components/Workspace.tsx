@@ -143,6 +143,7 @@ export default function Workspace({ user }: { user: User }) {
   const canvasRef = useRef<TopologyCanvasHandle>(null);
   const paletteInputRef = useRef<HTMLInputElement>(null);
   const paletteListRef = useRef<HTMLDivElement>(null);
+  const originListRef = useRef<HTMLDivElement>(null);
 
   const active = projects.find((p) => p.id === activeId) ?? null;
   const selected = active?.topology.nodes.find((n) => n.id === selectedId) ?? null;
@@ -205,6 +206,10 @@ export default function Workspace({ user }: { user: User }) {
       if (latest && project.topology.nodes.some((n) => n.id === latest.result.input.originId)) {
         // Controls must agree with the restored result, not the default origin.
         setOriginId(latest.result.input.originId);
+        setIntensity(Math.round(latest.result.input.intensity * 100));
+        setRunsCount(latest.result.input.runs);
+        setDuration(latest.result.input.durationMinutes);
+        setCost(latest.result.input.costPerMinute);
         setResult(latest.result); setWave(latest.result.maxWave);
       } else setResult(null);
     } catch { setHistory([]); }
@@ -243,6 +248,24 @@ export default function Workspace({ user }: { user: User }) {
     if (result) for (const ev of result.timeline) if (ev.wave <= wave) map.set(ev.nodeId, ev.state);
     return map;
   }, [active, result, wave]);
+
+  // Keep the selected origin visible inside its own list on mount, project
+  // switch and preset change, without scrolling the panel or page.
+  useEffect(() => {
+    if (tab !== 'simulate' || !originId || loading) return;
+    const frame = requestAnimationFrame(() => {
+      const list = originListRef.current;
+      const row = list?.querySelector<HTMLElement>(`[data-origin-id="${CSS.escape(originId)}"]`);
+      if (!list || !row) return;
+      const rowTop = row.offsetTop;
+      const rowBottom = rowTop + row.offsetHeight;
+      if (rowTop < list.scrollTop) list.scrollTop = rowTop;
+      else if (rowBottom > list.scrollTop + list.clientHeight) {
+        list.scrollTop = rowBottom - list.clientHeight;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [originId, activeId, tab, loading, originNodes.length]);
 
   // Drop selections that no longer exist after undo, redo or deletion.
   useEffect(() => {
@@ -419,17 +442,17 @@ export default function Workspace({ user }: { user: User }) {
       .sort((a, b) => b.criticality - a.criticality || a.label.localeCompare(b.label))[0];
     return [
       {
-        id: 'database-outage', label: 'Database outage', sub: database ? `${database.label} · 100%` : 'first database · 100%',
+        id: 'database-outage', label: 'Database outage', sub: database ? database.label : 'no database',
         disabledReason: database ? undefined : 'No database in this topology',
         apply: () => { if (database) { setOriginId(database.id); setIntensity(100); } },
       },
       {
-        id: 'cache-loss', label: 'Cache loss', sub: cache ? `${cache.label} · 100%` : 'first cache · 100%',
+        id: 'cache-loss', label: 'Cache loss', sub: cache ? cache.label : 'no cache',
         disabledReason: cache ? undefined : 'No cache in this topology',
         apply: () => { if (cache) { setOriginId(cache.id); setIntensity(100); } },
       },
       {
-        id: 'partial-degradation', label: 'Partial degradation', sub: origin ? `${origin.label} · 40%` : 'current origin · 40%',
+        id: 'partial-degradation', label: 'Partial degradation', sub: origin ? origin.label : 'current origin',
         disabledReason: origin ? undefined : 'Choose a failure origin first',
         apply: () => setIntensity(40),
       },
@@ -443,7 +466,7 @@ export default function Workspace({ user }: { user: User }) {
         },
       },
       {
-        id: 'az-failure', label: 'AZ failure', sub: azTarget ? `${azTarget.label} · 80%` : 'single replica · 80%',
+        id: 'az-failure', label: 'AZ failure', sub: azTarget ? azTarget.label : 'single replica',
         disabledReason: azTarget ? undefined : 'No single-replica component to knock out',
         apply: () => { if (azTarget) { setOriginId(azTarget.id); setIntensity(80); } },
       },
@@ -669,6 +692,8 @@ export default function Workspace({ user }: { user: User }) {
     } catch (e) { showToast(e instanceof Error ? e.message : 'Rename failed.'); }
   }
 
+  const resultStale = !!result && (originId !== result.input.originId
+    || Math.abs(intensity / 100 - result.input.intensity) > 0.001);
   const resultIndex = result ? history.findIndex((r) => r.result.ranAt === result.ranAt) : -1;
   const previousRun = resultIndex >= 0 ? history[resultIndex + 1] : undefined;
   const filtered = projects.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
@@ -1074,13 +1099,13 @@ export default function Workspace({ user }: { user: User }) {
                       onChange={(e) => setOriginSearch(e.target.value)}
                       placeholder="Filter components" aria-label="Filter origin components" />
                   )}
-                  <div className="origin-list" role="group" aria-label="Failure origin">
+                  <div className="origin-list" role="group" aria-label="Failure origin" ref={originListRef}>
                     {originNodes.map((n) => {
                       const spare = Math.round(Math.max(0, Math.min(1,
                         1 - n.load / Math.max(1, n.capacity * n.replicas))) * 100);
                       const on = originId === n.id;
                       return (
-                        <button key={n.id} type="button" aria-pressed={on}
+                        <button key={n.id} type="button" aria-pressed={on} data-origin-id={n.id}
                           className={`origin-row ${on ? 'on' : ''}`}
                           title={`Fail ${n.label} (${KIND_META[n.kind].label})`}
                           onClick={() => {
@@ -1092,7 +1117,10 @@ export default function Workspace({ user }: { user: User }) {
                             <span className="origin-row-label">{n.label}</span>
                             <span className="origin-row-kind">{KIND_META[n.kind].label}</span>
                           </span>
-                          <span className="origin-row-meta">×{n.replicas} · C{n.criticality} · {spare}% spare</span>
+                          <span className="origin-row-meta"
+                            title={`${n.replicas} replica${n.replicas === 1 ? '' : 's'} · criticality ${n.criticality}/5 · ${spare}% spare capacity`}>
+                            ×{n.replicas} C{n.criticality} {spare}%
+                          </span>
                         </button>
                       );
                     })}
@@ -1170,13 +1198,19 @@ export default function Workspace({ user }: { user: User }) {
                   <button className="btn signal run-btn sim-run" onClick={() => void runSimulation()} disabled={running}>
                     {running
                       ? <span className="spinner" aria-label="Simulating" />
-                      : (<><span>Run the cascade</span><span className="sim-run-seed">seed 42 · reproducible</span></>)}
+                      : (<><span>Run the cascade</span><span className="sim-run-seed">seed 42</span></>)}
                   </button>
                 </div>
               </section>
 
               {result ? (
-                <>
+                <div className="sim-results-wrap">
+                  {resultStale && (
+                    <div className="previous-run-tag" role="status">
+                      Previous run · inputs changed, re-run to update
+                    </div>
+                  )}
+                  <div className={`sim-results ${resultStale ? 'stale' : ''}`}>
                   <section className="panel-card" aria-label="Resilience result">
                     <div className="score-row">
                       <div className="score-dial">
@@ -1266,7 +1300,8 @@ export default function Workspace({ user }: { user: User }) {
                       );
                     })}
                   </section>
-                </>
+                  </div>
+                </div>
               ) : null}
             </>
           )}
@@ -1422,6 +1457,10 @@ export default function Workspace({ user }: { user: User }) {
                     if (active?.topology.nodes.some((n) => n.id === run.result.input.originId)) {
                       setOriginId(run.result.input.originId);
                     }
+                    setIntensity(Math.round(run.result.input.intensity * 100));
+                    setRunsCount(run.result.input.runs);
+                    setDuration(run.result.input.durationMinutes);
+                    setCost(run.result.input.costPerMinute);
                     setResult(run.result); setWave(run.result.maxWave); setTab('simulate');
                   }}>
                   <span>
