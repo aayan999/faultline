@@ -110,12 +110,16 @@ export default function Workspace({ user }: { user: User }) {
     toastTimer.current = setTimeout(() => setToast(''), 3600);
   }, []);
 
-  const loadHistory = useCallback(async (projectId: string) => {
+  const loadHistory = useCallback(async (project: Project) => {
     try {
-      const data = await api<{ runs: SavedRun[] }>(`/api/projects/${projectId}/runs`);
+      const data = await api<{ runs: SavedRun[] }>(`/api/projects/${project.id}/runs`);
       setHistory(data.runs);
-      if (data.runs[0]) { setResult(data.runs[0].result); setWave(data.runs[0].result.maxWave); }
-      else setResult(null);
+      const latest = data.runs[0];
+      if (latest && project.topology.nodes.some((n) => n.id === latest.result.input.originId)) {
+        // Controls must agree with the restored result, not the default origin.
+        setOriginId(latest.result.input.originId);
+        setResult(latest.result); setWave(latest.result.maxWave);
+      } else setResult(null);
     } catch { setHistory([]); }
   }, []);
 
@@ -128,7 +132,7 @@ export default function Workspace({ user }: { user: User }) {
           setActiveId(data.projects[0].id);
           setOriginId(data.projects[0].topology.nodes.find((n) => n.kind === 'database')?.id
             ?? data.projects[0].topology.nodes[0]?.id ?? '');
-          await loadHistory(data.projects[0].id);
+          await loadHistory(data.projects[0]);
         }
       } catch (e) { showToast(e instanceof Error ? e.message : 'Could not load projects.'); }
       finally { setLoading(false); }
@@ -254,7 +258,7 @@ export default function Workspace({ user }: { user: User }) {
     setPast([]); setFuture([]);
     setOriginId(project.topology.nodes.find((n) => n.kind === 'database')?.id
       ?? project.topology.nodes[0]?.id ?? '');
-    await loadHistory(project.id);
+    await loadHistory(project);
   }
 
   async function createFromTemplate(templateId: string) {
@@ -965,7 +969,12 @@ export default function Workspace({ user }: { user: User }) {
               {history.length === 0 && <p style={{ marginTop: 14 }}>No runs yet. The first one is the memorable one.</p>}
               {history.map((run, i) => (
                 <button key={run.id} className="history-row"
-                  onClick={() => { setResult(run.result); setWave(run.result.maxWave); setTab('simulate'); }}>
+                  onClick={() => {
+                    if (active?.topology.nodes.some((n) => n.id === run.result.input.originId)) {
+                      setOriginId(run.result.input.originId);
+                    }
+                    setResult(run.result); setWave(run.result.maxWave); setTab('simulate');
+                  }}>
                   <span>
                     <b>{run.result.originLabel} fails</b>
                     <span className="when">

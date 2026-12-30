@@ -9,7 +9,11 @@ function currentTheme(): Theme {
 }
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>('light');
+  // Seed from the pre-paint script's data-theme so the label is right on first
+  // render instead of flipping after mount. Server renders 'light'; the
+  // suppressHydrationWarning below covers the attribute difference.
+  const [theme, setTheme] = useState<Theme>(() =>
+    typeof document !== 'undefined' ? currentTheme() : 'light');
 
   useEffect(() => { setTheme(currentTheme()); }, []);
 
@@ -27,7 +31,7 @@ export default function ThemeToggle() {
   return (
     <button type="button" className="theme-toggle" onClick={toggle}
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      aria-pressed={dark} title={dark ? 'Light mode' : 'Dark mode'}>
+      aria-pressed={dark} suppressHydrationWarning title={dark ? 'Light mode' : 'Dark mode'}>
       <svg className="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z" />
