@@ -968,3 +968,9 @@ section[id] { scroll-margin-top: 84px; }
   .palette-backdrop { padding-top: 6dvh; }
   .command-palette { max-width: 100%; }
 }
+
+/* QA polish: minimap translucent, hint only when room, chips fit panel */
+.canvas-minimap { opacity: .88; }
+.canvas-minimap:hover { opacity: 1; }
+@media (max-width: 1750px) { .toolbar .hint { display: none; } }
+.delta-chip { font-size: 10px; padding: 3px 7px; max-width: 100%; }
