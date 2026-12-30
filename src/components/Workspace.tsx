@@ -6,7 +6,7 @@ import TopologyCanvas from './TopologyCanvas';
 import { Wordmark } from './Logo';
 import ThemeToggle from './ThemeToggle';
 import { TEMPLATES } from '@/lib/templates';
-import { KIND_META, type NodeKind, type NodeState, type Project, type SavedRun, type SimulationResult, type Topology } from '@/lib/types';
+import { KIND_META, type NodeKind, type NodeState, type Project, type Recommendation, type SavedRun, type SimulationResult, type Topology } from '@/lib/types';
 
 interface User { id: string; name: string; email: string }
 type Tab = 'simulate' | 'inspect' | 'history';
@@ -21,12 +21,63 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+interface TopoWarning { id: string; text: string; nodeId?: string }
+
+function topologyWarnings(topology: Topology): TopoWarning[] {
+  const warnings: TopoWarning[] = [];
+  const degree = new Map<string, number>();
+  for (const e of topology.edges) {
+    degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
+    degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
+  }
+  if (topology.nodes.length > 1) {
+    for (const n of topology.nodes) {
+      if (!degree.get(n.id)) warnings.push({ id: `orphan-${n.id}`, text: `${n.label} is not connected to anything`, nodeId: n.id });
+    }
+  }
+  if (topology.nodes.length > 0 && !topology.nodes.some((n) => n.kind === 'client')) {
+    warnings.push({ id: 'no-client', text: 'No client or entry point in this topology' });
+  }
+  for (const n of topology.nodes) {
+    if (n.replicas === 1 && n.criticality >= 4 && n.kind !== 'client' && n.kind !== 'external') {
+      warnings.push({ id: `single-${n.id}`, text: `${n.label} is C${n.criticality} on a single replica`, nodeId: n.id });
+    }
+  }
+  // Directed cycle check (iterative DFS with colors).
+  const adj = new Map<string, string[]>();
+  for (const e of topology.edges) adj.set(e.source, [...(adj.get(e.source) ?? []), e.target]);
+  const color = new Map<string, number>();
+  let cycleNode: string | undefined;
+  const visit = (id: string): boolean => {
+    color.set(id, 1);
+    for (const next of adj.get(id) ?? []) {
+      if (color.get(next) === 1) { cycleNode = next; return true; }
+      if (!color.get(next) && visit(next)) return true;
+    }
+    color.set(id, 2);
+    return false;
+  };
+  for (const n of topology.nodes) {
+    if (!color.get(n.id) && visit(n.id)) break;
+  }
+  if (cycleNode) {
+    const label = topology.nodes.find((n) => n.id === cycleNode)?.label ?? cycleNode;
+    warnings.push({ id: 'cycle', text: `Dependency cycle through ${label}`, nodeId: cycleNode });
+  }
+  return warnings;
+}
+
 export default function Workspace({ user }: { user: User }) {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [snap, setSnap] = useState(true);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [past, setPast] = useState<Topology[]>([]);
+  const [future, setFuture] = useState<Topology[]>([]);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('simulate');
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
@@ -46,9 +97,12 @@ export default function Workspace({ user }: { user: User }) {
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const coalesce = useRef<{ key: string; time: number }>({ key: '', time: 0 });
 
   const active = projects.find((p) => p.id === activeId) ?? null;
   const selected = active?.topology.nodes.find((n) => n.id === selectedId) ?? null;
+  const selectedEdge = active?.topology.edges.find((e) => e.id === selectedEdgeId) ?? null;
+  const warnings = useMemo(() => (active ? topologyWarnings(active.topology) : []), [active]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -99,12 +153,54 @@ export default function Workspace({ user }: { user: User }) {
     return map;
   }, [active, result, wave]);
 
-  function mutateTopology(next: Topology) {
+  // Drop selections that no longer exist after undo, redo or deletion.
+  useEffect(() => {
     if (!active) return;
-    setProjects((ps) => ps.map((p) => (p.id === active.id ? { ...p, topology: next } : p)));
+    if (selectedId && !active.topology.nodes.some((n) => n.id === selectedId)) setSelectedId(null);
+    if (selectedEdgeId && !active.topology.edges.some((e) => e.id === selectedEdgeId)) setSelectedEdgeId(null);
+  }, [active, selectedId, selectedEdgeId]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const typing = !!target?.closest('input, select, textarea, [contenteditable="true"]');
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        if (typing) return;
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        if (typing) return;
+        e.preventDefault(); redo(); return;
+      }
+      if (typing || mod || e.altKey) return;
+      if (e.key === 'Escape') {
+        if (showShortcuts) setShowShortcuts(false);
+        else if (connectFrom) setConnectFrom(null);
+        else { setSelectedId(null); setSelectedEdgeId(null); }
+      } else if ((e.key === 'Delete' || e.key === 'Backspace')) {
+        if (selectedEdge) { e.preventDefault(); deleteSelectedEdge(); }
+        else if (selected) { e.preventDefault(); deleteSelected(); }
+      } else if (e.key.toLowerCase() === 'l') {
+        if (connectFrom) setConnectFrom(null);
+        else if (selectedId) setConnectFrom(selectedId);
+        else showToast('Select the dependent component first, then press L.');
+      } else if (e.key === '?') {
+        setShowShortcuts((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  function applyTopology(next: Topology) {
+    if (!active) return;
+    const projectId = active.id;
+    setProjects((ps) => ps.map((p) => (p.id === projectId ? { ...p, topology: next } : p)));
     setSaveState('dirty');
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    const projectId = active.id;
     saveTimer.current = setTimeout(async () => {
       setSaveState('saving');
       try {
@@ -117,9 +213,45 @@ export default function Workspace({ user }: { user: User }) {
     }, 650);
   }
 
+  function pushHistory() {
+    if (!active) return;
+    const snapshot = active.topology;
+    setPast((p) => [...p.slice(-49), snapshot]);
+    setFuture([]);
+  }
+
+  function mutateTopology(next: Topology, opts?: { skipHistory?: boolean; coalesceKey?: string }) {
+    if (!active) return;
+    if (!opts?.skipHistory) {
+      const now = Date.now();
+      const coalesced = opts?.coalesceKey && coalesce.current.key === opts.coalesceKey
+        && now - coalesce.current.time < 1000;
+      if (!coalesced) pushHistory();
+      if (opts?.coalesceKey) coalesce.current = { key: opts.coalesceKey, time: now };
+    }
+    applyTopology(next);
+  }
+
+  function undo() {
+    if (!active || past.length === 0) return;
+    const previous = past[past.length - 1];
+    setPast(past.slice(0, -1));
+    setFuture((f) => [active.topology, ...f].slice(0, 50));
+    applyTopology(previous);
+  }
+
+  function redo() {
+    if (!active || future.length === 0) return;
+    const next = future[0];
+    setFuture(future.slice(1));
+    setPast((p) => [...p.slice(-49), active.topology]);
+    applyTopology(next);
+  }
+
   async function openProject(project: Project) {
     setActiveId(project.id);
-    setSelectedId(null); setConnectFrom(null); setResult(null); setWave(0);
+    setSelectedId(null); setSelectedEdgeId(null); setConnectFrom(null); setResult(null); setWave(0);
+    setPast([]); setFuture([]);
     setOriginId(project.topology.nodes.find((n) => n.kind === 'database')?.id
       ?? project.topology.nodes[0]?.id ?? '');
     await loadHistory(project.id);
@@ -146,7 +278,7 @@ export default function Workspace({ user }: { user: User }) {
       replicas: kind === 'database' ? 1 : 2, capacity: 800, load: 400, criticality: 3,
     };
     mutateTopology({ ...active.topology, nodes: [...active.topology.nodes, node] });
-    setSelectedId(node.id); setTab('inspect');
+    setSelectedId(node.id); setSelectedEdgeId(null); setTab('inspect');
   }
 
   function activateNode(id: string) {
@@ -165,7 +297,7 @@ export default function Workspace({ user }: { user: User }) {
       setConnectFrom(null);
       return;
     }
-    setSelectedId(id);
+    setSelectedId(id); setSelectedEdgeId(null);
   }
 
   function patchNode(patch: Partial<Topology['nodes'][number]>) {
@@ -173,7 +305,100 @@ export default function Workspace({ user }: { user: User }) {
     mutateTopology({
       ...active.topology,
       nodes: active.topology.nodes.map((n) => (n.id === selected.id ? { ...n, ...patch } : n)),
-    });
+    }, { coalesceKey: `node-${selected.id}-${Object.keys(patch).join(',')}` });
+  }
+
+  function duplicateSelected() {
+    if (!active || !selected) return;
+    const copy = {
+      ...selected, id: uid(), label: `${selected.label} copy`.slice(0, 60),
+      x: Math.min(1002, selected.x + 40), y: Math.min(598, selected.y + 40),
+    };
+    mutateTopology({ ...active.topology, nodes: [...active.topology.nodes, copy] });
+    setSelectedId(copy.id); setSelectedEdgeId(null);
+    showToast(`${copy.label} added. Link it into the topology to make it count.`);
+  }
+
+  function deleteSelectedEdge() {
+    if (!active || !selectedEdge) return;
+    const from = active.topology.nodes.find((n) => n.id === selectedEdge.source)?.label;
+    const to = active.topology.nodes.find((n) => n.id === selectedEdge.target)?.label;
+    mutateTopology({ ...active.topology, edges: active.topology.edges.filter((e) => e.id !== selectedEdge.id) });
+    setSelectedEdgeId(null);
+    showToast(`Dependency removed: ${from} no longer depends on ${to}.`);
+  }
+
+  /** Map a recommendation to a concrete topology edit, when one is safe. */
+  function applyFix(rec: Recommendation): { label: string; run: () => void } | null {
+    if (!active) return null;
+    const topo = active.topology;
+    const dash = rec.id.indexOf('-');
+    const kind = rec.id.slice(0, dash);
+    const rest = rec.id.slice(dash + 1);
+    const node = topo.nodes.find((n) => n.id === (rec.nodeId ?? rest));
+    const rerun = 'Re-run the cascade to measure the gain.';
+    if ((kind === 'replica' || kind === 'spof') && node && node.replicas === 1) {
+      return {
+        label: 'Apply: add replica',
+        run: () => {
+          mutateTopology({ ...topo, nodes: topo.nodes.map((n) => (n.id === node.id ? { ...n, replicas: n.replicas + 1 } : n)) });
+          showToast(`${node.label} now runs ${node.replicas + 1} replicas. ${rerun}`);
+        },
+      };
+    }
+    if (kind === 'headroom' && node) {
+      const needed = Math.ceil(node.load / 0.6 / node.replicas);
+      if (needed <= node.capacity) return null;
+      return {
+        label: `Apply: scale capacity to ${needed} rps`,
+        run: () => {
+          mutateTopology({ ...topo, nodes: topo.nodes.map((n) => (n.id === node.id ? { ...n, capacity: needed } : n)) });
+          showToast(`${node.label} capacity scaled to ${needed} rps per replica, about 40% headroom. ${rerun}`);
+        },
+      };
+    }
+    if (kind === 'decouple') {
+      const edge = topo.edges.find((e) => e.id === rest);
+      if (!edge || !edge.sync) return null;
+      const from = topo.nodes.find((n) => n.id === edge.source)?.label;
+      const to = topo.nodes.find((n) => n.id === edge.target)?.label;
+      return {
+        label: 'Apply: make async',
+        run: () => {
+          mutateTopology({ ...topo, edges: topo.edges.map((e) => (e.id === edge.id ? { ...e, sync: false } : e)) });
+          showToast(`${from} now calls ${to} asynchronously. ${rerun}`);
+        },
+      };
+    }
+    if (kind === 'cache') {
+      const edge = topo.edges.find((e) => e.id === rest);
+      if (!edge) return null;
+      const source = topo.nodes.find((n) => n.id === edge.source);
+      const target = topo.nodes.find((n) => n.id === edge.target);
+      if (!source || !target) return null;
+      return {
+        label: 'Apply: insert cache',
+        run: () => {
+          const cache = {
+            id: uid(), label: `${target.label} cache`.slice(0, 60), kind: 'cache' as NodeKind,
+            x: Math.round((source.x + target.x) / 2), y: Math.max(60, Math.round((source.y + target.y) / 2) - 90),
+            replicas: 2, capacity: 4000, load: Math.round(target.load * 0.6),
+            criticality: Math.max(1, target.criticality - 1),
+          };
+          mutateTopology({
+            nodes: [...topo.nodes, cache],
+            edges: [
+              ...topo.edges.filter((e) => e.id !== edge.id),
+              { id: uid(), source: source.id, target: cache.id, sync: true },
+              { id: uid(), source: cache.id, target: target.id, sync: true },
+            ],
+          });
+          setSelectedId(cache.id); setSelectedEdgeId(null);
+          showToast(`${cache.label} inserted between ${source.label} and ${target.label}. ${rerun}`);
+        },
+      };
+    }
+    return null;
   }
 
   function deleteSelected() {
@@ -235,6 +460,8 @@ export default function Workspace({ user }: { user: User }) {
     } catch (e) { showToast(e instanceof Error ? e.message : 'Rename failed.'); }
   }
 
+  const resultIndex = result ? history.findIndex((r) => r.result.ranAt === result.ranAt) : -1;
+  const previousRun = resultIndex >= 0 ? history[resultIndex + 1] : undefined;
   const filtered = projects.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
   const scoreColor = !result ? 'var(--ws-muted)' : result.resilienceScore >= 75 ? 'var(--ws-ok)'
     : result.resilienceScore >= 50 ? '#c99327' : '#e8490f';
@@ -256,9 +483,11 @@ export default function Workspace({ user }: { user: User }) {
 
       <div className="ws-grid">
         <aside className="ws-side" aria-label="Projects">
-          <h2>Surveyed systems</h2>
-          <input className="search-box" type="search" placeholder="Search projects…"
-            value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search projects" />
+          <div className="side-head">
+            <h2>Surveyed systems</h2>
+            <input className="search-box" type="search" placeholder="Search projects…"
+              value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search projects" />
+          </div>
           {loading && <p className="side-note">Loading your systems…</p>}
           {!loading && filtered.length === 0 && (
             <p className="side-note">
@@ -306,13 +535,26 @@ export default function Workspace({ user }: { user: User }) {
                 </div>
               </div>
 
+              {warnings.length > 0 && (
+                <div className="topo-warnings" aria-label="Topology checks">
+                  <span className="topo-warnings-label">Checks</span>
+                  {warnings.map((w) => (
+                    <button key={w.id} className="warning-chip" disabled={!w.nodeId}
+                      title={w.nodeId ? 'Select this component' : undefined}
+                      onClick={() => { if (w.nodeId) { setSelectedId(w.nodeId); setSelectedEdgeId(null); setTab('inspect'); } }}>
+                      ⚠ {w.text}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="toolbar" role="toolbar" aria-label="Add components">
                 {(Object.keys(KIND_META) as NodeKind[]).map((kind) => (
                   <button key={kind} className="chip" onClick={() => addNode(kind)}
                     title={KIND_META[kind].blurb}>+ {KIND_META[kind].label}</button>
                 ))}
                 <span className="toolbar-divider" aria-hidden="true" />
-                <button className={`chip ${connectFrom ? 'on' : ''}`}
+                <button className={`chip ${connectFrom ? 'on' : ''}`} title="Link dependency (L)"
                   onClick={() => {
                     if (connectFrom) setConnectFrom(null);
                     else if (selectedId) setConnectFrom(selectedId);
@@ -320,41 +562,60 @@ export default function Workspace({ user }: { user: User }) {
                   }}>
                   {connectFrom ? 'Click the dependency…' : 'Link dependency'}
                 </button>
-                <span className="hint">drag to arrange · click to inspect · link to connect</span>
+                <span className="toolbar-divider" aria-hidden="true" />
+                <button className="chip" onClick={undo} disabled={past.length === 0}
+                  title="Undo topology edit (Ctrl+Z)" aria-label="Undo topology edit">↩ Undo</button>
+                <button className="chip" onClick={redo} disabled={future.length === 0}
+                  title="Redo topology edit (Ctrl+Shift+Z)" aria-label="Redo topology edit">↪ Redo</button>
+                <button className={`chip ${snap ? 'on' : ''}`} onClick={() => setSnap((v) => !v)}
+                  aria-pressed={snap} title="Snap dragged components to a 20px grid">Snap</button>
+                <button className="chip" onClick={() => setShowShortcuts(true)}
+                  title="Keyboard shortcuts (?)" aria-label="Show keyboard shortcuts">?</button>
+                <span className="hint">drag to arrange · scroll to zoom · L to link · ? shortcuts</span>
               </div>
 
               <div className="canvas-wrap">
                 <TopologyCanvas
                   topology={active.topology}
                   selectedId={selectedId}
+                  selectedEdgeId={selectedEdgeId}
                   connectFrom={connectFrom}
+                  snap={snap}
                   states={states}
-                  onSelect={setSelectedId}
+                  onSelect={(id) => { setSelectedId(id); if (id) setSelectedEdgeId(null); }}
+                  onSelectEdge={(id) => {
+                    setSelectedEdgeId(id);
+                    if (id) { setSelectedId(null); setTab('inspect'); }
+                  }}
                   onActivate={activateNode}
+                  onDragStart={pushHistory}
                   onMove={(id, x, y) => mutateTopology({
                     ...active.topology,
                     nodes: active.topology.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)),
-                  })}
+                  }, { skipHistory: true })}
                 />
               </div>
 
-              {result && (
-                <section className="panel-card replay-card" aria-label="Cascade replay">
-                  <h3>Cascade replay, {result.originLabel} fails</h3>
-                  <p>Scrub the timeline or press play. Each wave is one hop of failure travelling
-                    backwards through dependents. This is the median of {result.input.runs} runs.</p>
-                  <div className="timeline-controls">
-                    <button className="play-btn" aria-label={playing ? 'Pause replay' : 'Play replay'}
-                      onClick={() => {
-                        if (!playing && wave >= result.maxWave) setWave(0);
-                        setPlaying(!playing);
-                      }}>
-                      {playing ? '❚❚' : '▶'}
-                    </button>
-                    <input type="range" min={0} max={result.maxWave} step={1} value={wave}
-                      aria-label="Cascade wave"
-                      onChange={(e) => { setWave(Number(e.target.value)); setPlaying(false); }} />
-                    <span className="wave-label">WAVE {wave} / {result.maxWave}</span>
+              {result ? (
+                <section className="replay-dock" aria-label="Cascade replay">
+                  <div className="replay-head">
+                    <div className="replay-title">
+                      <h3>Cascade replay, {result.originLabel} fails</h3>
+                      <p>Median of {result.input.runs} runs. Scrub or press play.</p>
+                    </div>
+                    <div className="timeline-controls">
+                      <button className="play-btn" aria-label={playing ? 'Pause replay' : 'Play replay'}
+                        onClick={() => {
+                          if (!playing && wave >= result.maxWave) setWave(0);
+                          setPlaying(!playing);
+                        }}>
+                        {playing ? '❚❚' : '▶'}
+                      </button>
+                      <input type="range" min={0} max={result.maxWave} step={1} value={wave}
+                        aria-label="Cascade wave"
+                        onChange={(e) => { setWave(Number(e.target.value)); setPlaying(false); }} />
+                      <span className="wave-label">WAVE {wave} / {result.maxWave}</span>
+                    </div>
                   </div>
                   <ul className="event-list">
                     {result.timeline.filter((ev) => ev.wave <= wave).map((ev, i) => {
@@ -372,8 +633,16 @@ export default function Workspace({ user }: { user: User }) {
                         </li>
                       );
                     })}
+                    {result.timeline.filter((ev) => ev.wave <= wave).length === 0 && (
+                      <li><span className="why">Nothing has fallen yet at wave {wave}.</span></li>
+                    )}
                   </ul>
                 </section>
+              ) : (
+                <div className="replay-hint" aria-hidden="true">
+                  <span className="replay-hint-dot" />
+                  Run a cascade to replay it wave by wave here. Hover a component to trace its dependencies.
+                </div>
               )}
             </>
           )}
@@ -453,6 +722,18 @@ export default function Workspace({ user }: { user: User }) {
                           : result.resilienceScore >= 50
                             ? 'Survivable, but the cascade travels further than it should.'
                             : 'One component takes the system with it. The fix list below is your next sprint.'}</p>
+                        {previousRun && (
+                          <div className="delta-chips" aria-label="Change since previous run">
+                            <span className={`delta-chip ${result.resilienceScore >= previousRun.result.resilienceScore ? 'good' : 'bad'}`}>
+                              score {result.resilienceScore - previousRun.result.resilienceScore >= 0 ? '+' : ''}
+                              {result.resilienceScore - previousRun.result.resilienceScore} vs previous run
+                            </span>
+                            <span className={`delta-chip ${result.expectedCost <= previousRun.result.expectedCost ? 'good' : 'bad'}`}>
+                              expected cost {result.expectedCost - previousRun.result.expectedCost > 0 ? '+' : result.expectedCost - previousRun.result.expectedCost < 0 ? '−' : ''}
+                              {inr(Math.abs(result.expectedCost - previousRun.result.expectedCost))}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="metric-grid">
@@ -468,7 +749,9 @@ export default function Workspace({ user }: { user: User }) {
                     <p>Share of {result.input.runs} runs ending down.</p>
                     <div style={{ height: 8 }} />
                     {result.nodeRisks.map((risk) => (
-                      <div className="risk-row" key={risk.nodeId}>
+                      <button type="button" className="risk-row risk-row-btn" key={risk.nodeId}
+                        title={`Inspect ${risk.label}`}
+                        onClick={() => { setSelectedId(risk.nodeId); setSelectedEdgeId(null); setTab('inspect'); }}>
                         <div className="risk-head">
                           <b>{risk.label}</b>
                           <span className="pct">{Math.round(risk.downFrequency * 100)}% down</span>
@@ -480,7 +763,7 @@ export default function Workspace({ user }: { user: User }) {
                           {risk.betweenness > 0.55 && <span>High betweenness</span>}
                           {risk.degradedFrequency > 0.2 && <span>{Math.round(risk.degradedFrequency * 100)}% degraded</span>}
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </section>
 
@@ -491,29 +774,95 @@ export default function Workspace({ user }: { user: User }) {
                     {result.recommendations.length === 0 && (
                       <p>No structural weaknesses found for this failure. Try breaking something else.</p>
                     )}
-                    {result.recommendations.map((rec, i) => (
+                    {result.recommendations.map((rec, i) => {
+                      const fix = applyFix(rec);
+                      return (
                       <article className={`rec ${rec.severity}`} key={rec.id}>
                         <span className="rec-index" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                         <span className="sev">{rec.severity}</span>
                         <h4>{rec.title}</h4>
                         <p>{rec.detail}</p>
                         <span className="gain">≈ +{rec.estimatedGain} resilience points</span>
+                        {fix && (
+                          <button type="button" className="btn ghost small apply-fix" onClick={fix.run}>
+                            {fix.label}
+                          </button>
+                        )}
                       </article>
-                    ))}
+                      );
+                    })}
                   </section>
                 </>
               ) : (
-                <section className="panel-card">
-                  <h3>No cascade yet</h3>
-                  <p>Pick the component you secretly worry about at 3 a.m. and run it.
-                    The database is usually the honest answer.</p>
+                <section className="panel-card" aria-label="Getting started">
+                  <h3>First cascade</h3>
+                  <ol className="first-run">
+                    <li className={originId ? 'done' : ''}>
+                      <span className="step-mark" aria-hidden="true">{originId ? '✓' : '1'}</span>
+                      <span><b>Pick the origin.</b> The component you secretly worry about at 3 a.m.
+                        The database is usually the honest answer.</span>
+                    </li>
+                    <li>
+                      <span className="step-mark" aria-hidden="true">2</span>
+                      <span><b>Run the cascade.</b> 500 Monte Carlo runs, then replay the median
+                        failure wave by wave under the canvas.</span>
+                    </li>
+                    <li>
+                      <span className="step-mark" aria-hidden="true">3</span>
+                      <span><b>Apply the top fix and re-run.</b> Watch the resilience score move.
+                        That delta is your argument in the design review.</span>
+                    </li>
+                  </ol>
                 </section>
               )}
             </>
           )}
 
           {tab === 'inspect' && (
-            selected && active ? (
+            selectedEdge && active ? (
+              <section className="panel-card">
+                <h3>Dependency</h3>
+                <p>
+                  <strong style={{ color: 'var(--ws-text)' }}>
+                    {active.topology.nodes.find((n) => n.id === selectedEdge.source)?.label}
+                  </strong>
+                  {' '}depends on{' '}
+                  <strong style={{ color: 'var(--ws-text)' }}>
+                    {active.topology.nodes.find((n) => n.id === selectedEdge.target)?.label}
+                  </strong>
+                  . Failure travels backwards along this edge, from the dependency to the dependent.
+                </p>
+                <div style={{ height: 14 }} />
+                <div className="toggle-row">
+                  <span>
+                    {selectedEdge.sync ? 'Synchronous call' : 'Asynchronous, queue mediated'}
+                    <span style={{ display: 'block', fontSize: 12, color: 'var(--ws-muted)' }}>
+                      {selectedEdge.sync
+                        ? 'The dependent waits, so failure propagates hard.'
+                        : 'The dependent queues work, so failure mostly becomes delay.'}
+                    </span>
+                  </span>
+                  <button className={`switch ${selectedEdge.sync ? 'on' : ''}`} role="switch"
+                    aria-checked={selectedEdge.sync} aria-label="Synchronous dependency"
+                    onClick={() => mutateTopology({
+                      ...active.topology,
+                      edges: active.topology.edges.map((e) =>
+                        e.id === selectedEdge.id ? { ...e, sync: !e.sync } : e),
+                    })} />
+                </div>
+                <div style={{ height: 18 }} />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn ghost small" onClick={() => {
+                    setSelectedId(selectedEdge.source); setSelectedEdgeId(null);
+                  }}>Inspect dependent</button>
+                  <button className="btn ghost small" onClick={() => {
+                    setSelectedId(selectedEdge.target); setSelectedEdgeId(null);
+                  }}>Inspect dependency</button>
+                  <button className="btn ghost small" style={{ color: 'var(--ws-danger-text)', borderColor: 'var(--danger)' }}
+                    onClick={deleteSelectedEdge}>Delete dependency</button>
+                </div>
+              </section>
+            ) : selected && active ? (
               <section className="panel-card">
                 <h3>{selected.label}</h3>
                 <p>{KIND_META[selected.kind].blurb}</p>
@@ -594,8 +943,11 @@ export default function Workspace({ user }: { user: User }) {
                     );
                   })}
                 <div style={{ height: 18 }} />
-                <button className="btn ghost small" style={{ color: 'var(--ws-danger-text)', borderColor: 'var(--danger)' }}
-                  onClick={deleteSelected}>Remove component</button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn ghost small" onClick={duplicateSelected}>Duplicate</button>
+                  <button className="btn ghost small" style={{ color: 'var(--ws-danger-text)', borderColor: 'var(--danger)' }}
+                    onClick={deleteSelected}>Remove component</button>
+                </div>
               </section>
             ) : (
               <section className="panel-card">
@@ -611,7 +963,7 @@ export default function Workspace({ user }: { user: User }) {
               <h3>Simulation history</h3>
               <p>Every cascade you have run on this system. Click one to replay it.</p>
               {history.length === 0 && <p style={{ marginTop: 14 }}>No runs yet. The first one is the memorable one.</p>}
-              {history.map((run) => (
+              {history.map((run, i) => (
                 <button key={run.id} className="history-row"
                   onClick={() => { setResult(run.result); setWave(run.result.maxWave); setTab('simulate'); }}>
                   <span>
@@ -621,7 +973,14 @@ export default function Workspace({ user }: { user: User }) {
                       blast {Math.round(run.result.expectedBlastRadius * 100)}%
                     </span>
                   </span>
-                  <span className="score">{run.result.resilienceScore}</span>
+                  <span className="score">{run.result.resilienceScore}
+                    {history[i + 1] && (
+                      <span className={`history-delta ${run.result.resilienceScore >= history[i + 1].result.resilienceScore ? 'good' : 'bad'}`}>
+                        {run.result.resilienceScore - history[i + 1].result.resilienceScore >= 0 ? '+' : ''}
+                        {run.result.resilienceScore - history[i + 1].result.resilienceScore}
+                      </span>
+                    )}
+                  </span>
                 </button>
               ))}
             </section>
@@ -636,10 +995,38 @@ export default function Workspace({ user }: { user: User }) {
         </span>
         <span>{active ? `${active.topology.nodes.length} components` : '0 components'}</span>
         <span className="status-optional">{active ? `${active.topology.edges.length} dependencies` : '0 dependencies'}</span>
-        <span className="status-optional">{selected ? `Selected: ${selected.label}` : 'No selection'}</span>
+        <span className="status-optional">
+          {selected ? `Selected: ${selected.label}`
+            : selectedEdge ? 'Selected: dependency' : 'No selection'}
+        </span>
+        <span className="status-optional">{warnings.length === 0 ? 'Topology checks pass' : `${warnings.length} topology check${warnings.length === 1 ? '' : 's'}`}</span>
         <span className="status-optional">Seed 42</span>
-        <span className="status-hint">drag to arrange · click to inspect · Link dependency to connect</span>
+        <span className="status-hint">L link · Del delete · Ctrl+Z undo · ? shortcuts</span>
       </footer>
+
+      {showShortcuts && (
+        <div className="modal-backdrop" onClick={() => setShowShortcuts(false)}>
+          <div className="shortcuts-modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="shortcuts-head">
+              <h3>Keyboard shortcuts</h3>
+              <button className="chip" aria-label="Close shortcuts" autoFocus
+                onClick={() => setShowShortcuts(false)}>✕</button>
+            </div>
+            <dl className="shortcuts-list">
+              <div><dt><kbd>L</kbd></dt><dd>Link dependency from the selected component</dd></div>
+              <div><dt><kbd>Del</kbd></dt><dd>Delete selected component or dependency</dd></div>
+              <div><dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Undo topology edit</dd></div>
+              <div><dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt><dd>Redo topology edit</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Cancel link mode or clear selection</dd></div>
+              <div><dt><kbd>?</kbd></dt><dd>Toggle this panel</dd></div>
+              <div><dt>Scroll</dt><dd>Zoom canvas toward the cursor</dd></div>
+              <div><dt>Drag canvas</dt><dd>Pan. Double-click empty canvas to fit.</dd></div>
+              <div><dt>Hover node</dt><dd>Highlight its dependents and dependencies</dd></div>
+            </dl>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
