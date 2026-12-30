@@ -37,6 +37,7 @@ export default function LandingPage() {
         <Link href="/" aria-label="Faultline home"><Wordmark /></Link>
         <nav aria-label="Primary">
           <a href="#how">How it works</a>
+          <a href="#product">Product</a>
           <a href="#model">The model</a>
           <a href="#templates">Templates</a>
         </nav>
@@ -109,6 +110,104 @@ export default function LandingPage() {
           </div>
         </section>
 
+
+        <section className="section" id="product" style={{ paddingTop: 0 }}>
+          <div className="product-split">
+            <Reveal>
+              <div className="product-copy">
+                <span className="eyebrow">The instrument</span>
+                <h2 style={{ marginTop: 16 }}>Built like a tool,<br />not a <em>pitch deck.</em></h2>
+                <p>
+                  This is the actual workspace, surveyed from the Commerce platform template after
+                  its database failed. Every number on it came out of the engine, not a designer.
+                </p>
+                <ul className="feature-list">
+                  <li><span className="fnum">01</span><span><b>Topology editor</b>
+                    <span>Drag components, link dependencies, flip sync to async. Headroom and criticality stay visible on every node.</span></span></li>
+                  <li><span className="fnum">02</span><span><b>Monte Carlo engine</b>
+                    <span>Hundreds of seeded cascades per run, so one scary story becomes a failure frequency per component.</span></span></li>
+                  <li><span className="fnum">03</span><span><b>Cascade replay</b>
+                    <span>Scrub the median cascade wave by wave and read why each component fell, with the probability it had.</span></span></li>
+                  <li><span className="fnum">04</span><span><b>Hardening list</b>
+                    <span>Fixes ranked by resilience bought: the replica, queue or circuit breaker that earns its keep first.</span></span></li>
+                </ul>
+              </div>
+            </Reveal>
+            <Reveal delay={120}>
+              <div className="pm-window" role="img"
+                aria-label="Preview of the Faultline workspace: Commerce platform topology with Postgres primary down and a resilience score of 62">
+                <div className="pm-chrome">
+                  <span className="pm-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <span className="pm-title">Faultline / <b>Commerce platform</b></span>
+                  <span className="pm-saved">● Saved</span>
+                </div>
+                <div className="pm-body">
+                  <aside className="pm-side" aria-hidden="true">
+                    <h4>Surveyed systems</h4>
+                    <div className="pm-proj active"><b>Commerce platform</b><span>11 components · 12 deps</span></div>
+                    <div className="pm-proj"><b>Realtime chat</b><span>9 components · 9 deps</span></div>
+                    <div className="pm-proj"><b>Payments ledger</b><span>9 components · 9 deps</span></div>
+                    <div className="pm-new"><i>+</i>New survey</div>
+                  </aside>
+                  <div className="pm-main" aria-hidden="true">
+                    <h3>Commerce platform</h3>
+                    <p>The classic revenue path with one very tired database.</p>
+                    <div className="pm-toolbar">
+                      <span>+ Service</span><span>+ Database</span><span>+ Cache</span><span>+ Queue</span>
+                      <span className="on">Link dependency</span>
+                      <span className="pm-hint">drag · click · link</span>
+                    </div>
+                    <div className="pm-canvas">
+                      <svg className="pm-edges" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        {[
+                          [22, 25, 31, 50], [45, 50, 55, 24], [45, 50, 55, 76],
+                          [69, 24, 79, 50], [69, 76, 79, 50], [69, 24, 79, 84],
+                        ].map(([x1, y1, x2, y2], i) => (
+                          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
+                            stroke={i >= 3 ? '#e8490f' : '#4b4b55'} strokeWidth="1.4"
+                            strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+                        ))}
+                      </svg>
+                      {[
+                        { kind: 'Client', crit: 'C5', label: 'Web storefront', meta: '×1 · 2100/4000 rps', spare: 48, left: '16%', top: '25%', state: '' },
+                        { kind: 'Gateway', crit: 'C5', label: 'API gateway', meta: '×3 · 3400/7500 rps', spare: 55, left: '39%', top: '50%', state: '' },
+                        { kind: 'Service', crit: 'C5', label: 'Checkout service', meta: '×2 · 980/1400 rps', spare: 30, left: '63%', top: '24%', state: 'degraded' },
+                        { kind: 'Service', crit: 'C3', label: 'Catalog service', meta: '×3 · 1900/3600 rps', spare: 47, left: '63%', top: '76%', state: '' },
+                        { kind: 'Database', crit: 'C5', label: 'Postgres primary', meta: '×1 · 1350/1600 rps', spare: 16, left: '87%', top: '50%', state: 'down' },
+                        { kind: 'External', crit: 'C5', label: 'Payment provider', meta: '×1 · 520/900 rps', spare: 42, left: '87%', top: '86%', state: '' },
+                      ].map((node) => (
+                        <div key={node.label} className={`pm-node ${node.state}`}
+                          style={{ left: node.left, top: node.top }}>
+                          <span className="pm-kind">{node.kind}<b>{node.crit}</b></span>
+                          <span className="pm-label">{node.label}</span>
+                          <span className="pm-meta">{node.meta}
+                            <span className="pm-bar"><i style={{ width: `${node.spare}%` }} /></span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <aside className="pm-panel" aria-hidden="true">
+                    <div className="pm-tabs"><span className="on">Simulate</span><span>Inspect</span><span>History</span></div>
+                    <div className="pm-score"><b>62</b><span>Resilience<br />score</span></div>
+                    <p className="pm-origin"><b>Postgres primary</b> fails, 500 runs, seed 42.</p>
+                    <div className="pm-metric"><span>Expected blast</span><b>33%</b></div>
+                    <div className="pm-metric"><span>Worst case p95</span><b>61%</b></div>
+                    <div className="pm-metric"><span>Expected cost</span><b>₹49,564</b></div>
+                    <div className="pm-metric"><span>p95 cost</span><b>₹92,045</b></div>
+                    <div className="pm-run">Run the cascade →</div>
+                  </aside>
+                </div>
+                <div className="pm-status" aria-hidden="true">
+                  <span>● Saved</span><span>11 components</span><span>12 dependencies</span>
+                  <span>Selected: Postgres primary</span>
+                  <span className="pm-hint">seed 42</span>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
         <section className="section" id="model" style={{ paddingTop: 0 }}>
           <div className="split">
             <Reveal>
@@ -177,9 +276,12 @@ export default function LandingPage() {
       </main>
 
       <footer className="footer">
-        <span>FAULTLINE · SURVEYED, SIMULATED, HARDENED</span>
-        <span>BUILT FOR ENGINEERS WHO READ POSTMORTEMS</span>
-        <span>© 2026</span>
+        <div className="footer-word" aria-hidden="true">FAULT<i>LINE</i></div>
+        <div className="footer-row">
+          <span>FAULTLINE · SURVEYED, SIMULATED, HARDENED</span>
+          <span>BUILT FOR ENGINEERS WHO READ POSTMORTEMS</span>
+          <span>© 2026</span>
+        </div>
       </footer>
     </div>
   );

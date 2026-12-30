@@ -6,8 +6,8 @@ import { headroom } from '@/lib/simulation';
 
 export const VIEW_W = 1100;
 export const VIEW_H = 640;
-const NODE_W = 158;
-const NODE_H = 66;
+const NODE_W = 188;
+const NODE_H = 74;
 
 function KindGlyph({ kind, x, y, color }: { kind: NodeKind; x: number; y: number; color: string }) {
   const s = { fill: 'none', stroke: color, strokeWidth: 1.8 } as const;
@@ -51,13 +51,13 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
   function toSvg(clientX: number, clientY: number) {
     const rect = svgRef.current!.getBoundingClientRect();
     return {
-      x: ((clientX - rect.left) / rect.width) * VIEW_W,
+      x: ((clientX - rect.left) / rect.width) * (VIEW_W + 16) - 8,
       y: ((clientY - rect.top) / rect.height) * VIEW_H,
     };
   }
 
   return (
-    <svg ref={svgRef} className="topo-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="application"
+    <svg ref={svgRef} className="topo-svg" viewBox={`-8 0 ${VIEW_W + 16} ${VIEW_H}`} role="application"
       aria-label="Topology editor canvas. Select a component to edit it, drag to rearrange."
       onPointerDown={(e) => { if (e.target === svgRef.current) onSelect(null); }}
       onPointerMove={(e) => {
@@ -65,8 +65,8 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
         const p = toSvg(e.clientX, e.clientY);
         drag.current.moved = true;
         onMove(drag.current.id,
-          Math.round(Math.min(VIEW_W - 84, Math.max(84, p.x - drag.current.dx))),
-          Math.round(Math.min(VIEW_H - 40, Math.max(40, p.y - drag.current.dy))));
+          Math.round(Math.min(VIEW_W - 98, Math.max(98, p.x - drag.current.dx))),
+          Math.round(Math.min(VIEW_H - 42, Math.max(42, p.y - drag.current.dy))));
       }}
       onPointerUp={() => {
         if (drag.current && !drag.current.moved) onActivate(drag.current.id);
@@ -74,12 +74,27 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
       }}>
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a8474" />
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#6a6a74" />
         </marker>
         <marker id="arrow-hurt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 z" fill="#e8490f" />
         </marker>
       </defs>
+
+      {/* survey frame: corner coordinates and edge ticks */}
+      <g aria-hidden="true">
+        <text className="axis-label" x={12} y={20}>0,0</text>
+        <text className="axis-label" x={VIEW_W - 12} y={20} textAnchor="end">{VIEW_W},0</text>
+        <text className="axis-label" x={12} y={VIEW_H - 12}>0,{VIEW_H}</text>
+        <text className="axis-label" x={VIEW_W - 12} y={VIEW_H - 12} textAnchor="end">{VIEW_W},{VIEW_H}</text>
+        {Array.from({ length: 10 }).map((_, i) => (
+          <line key={`tx${i}`} x1={(i + 1) * 100} y1={0} x2={(i + 1) * 100} y2={7} stroke="#33333b" strokeWidth="1" />
+        ))}
+        {Array.from({ length: 5 }).map((_, i) => (
+          <line key={`ty${i}`} x1={0} y1={(i + 1) * 100} x2={7} y2={(i + 1) * 100} stroke="#33333b" strokeWidth="1" />
+        ))}
+        <text className="axis-label" x={VIEW_W / 2} y={20} textAnchor="middle">DEPENDENCY SURVEY · GRID 100</text>
+      </g>
 
       {topology.edges.map((edge) => {
         const a = byId.get(edge.source); const b = byId.get(edge.target);
@@ -96,7 +111,7 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
               opacity={edge.sync ? 1 : 0.55} />
             {!edge.sync && (
               <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 7} textAnchor="middle"
-                fontSize="9" letterSpacing="2" fill="#a49c8a" fontFamily="var(--mono)">ASYNC</text>
+                fontSize="9" letterSpacing="2" fill="#9a978c" fontFamily="var(--mono)">ASYNC</text>
             )}
           </g>
         );
@@ -107,14 +122,17 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
         const selected = node.id === selectedId;
         const connecting = node.id === connectFrom;
         const spare = headroom(node);
-        const fill = state === 'down' ? '#3d1a0b' : state === 'degraded' ? '#3a2f14' : '#1d1b15';
-        const stroke = connecting ? '#c99327' : selected ? '#f3efe6'
-          : state === 'down' ? '#e8490f' : state === 'degraded' ? '#c99327' : '#4a4638';
-        const glyph = state === 'down' ? '#ff8a6b' : state === 'degraded' ? '#e3b959' : '#c9c2ae';
+        const sparePct = Math.round(Math.max(0, Math.min(1, spare)) * 100);
+        const fill = state === 'down' ? '#2a1712' : state === 'degraded' ? '#2a2214' : '#1c1c21';
+        const stroke = connecting ? '#c99327' : selected ? '#ece9e2'
+          : state === 'down' ? '#e8490f' : state === 'degraded' ? '#c99327' : '#33333b';
+        const strip = state === 'down' ? '#e8490f' : state === 'degraded' ? '#c99327' : '#6fae82';
+        const glyph = state === 'down' ? '#ff8a6b' : state === 'degraded' ? '#e3b959' : '#9a978c';
+        const label = node.label.length > 20 ? `${node.label.slice(0, 19)}…` : node.label;
         return (
           <g key={node.id} className="topo-node" transform={`translate(${node.x - NODE_W / 2}, ${node.y - NODE_H / 2})`}
             tabIndex={0} role="button"
-            aria-label={`${node.label}, ${node.kind}, ${node.replicas} replicas, state ${state}. Press Enter to select.`}
+            aria-label={`${node.label}, ${node.kind}, ${node.replicas} replicas, criticality ${node.criticality} of 5, state ${state}. Press Enter to select.`}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(node.id); } }}
             onPointerDown={(e) => {
               e.stopPropagation();
@@ -123,30 +141,25 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
               onSelect(node.id);
             }}>
             {state !== 'healthy' && (
-              <rect x="-7" y="-7" width={NODE_W + 14} height={NODE_H + 14} rx="16" fill="none"
-                stroke={state === 'down' ? '#e8490f' : '#c99327'} strokeWidth="1.4" opacity="0.65">
-                <animate attributeName="opacity" values="0.75;0.15;0.75" dur="1.8s" repeatCount="indefinite" />
+              <rect x="-6" y="-6" width={NODE_W + 12} height={NODE_H + 12} rx="12" fill="none"
+                stroke={state === 'down' ? '#e8490f' : '#c99327'} strokeWidth="1.3" opacity="0.6">
+                <animate attributeName="opacity" values="0.65;0.12;0.65" dur="1.8s" repeatCount="indefinite" />
               </rect>
             )}
-            <rect className="body" width={NODE_W} height={NODE_H} rx="11" fill={fill}
-              stroke={stroke} strokeWidth={selected || connecting ? 2.4 : 1.5} />
-            <KindGlyph kind={node.kind} x={24} y={26} color={glyph} />
-            <text className="node-kind" x={42} y={22}>{node.kind}{connecting ? ' · LINK FROM' : ''}</text>
-            <text className="node-label" x={42} y={42}>
-              {node.label.length > 15 ? `${node.label.slice(0, 14)}…` : node.label}
-            </text>
-            <text className="node-meta" x={14} y={59}>
+            <rect className="body" width={NODE_W} height={NODE_H} rx="8" fill={fill}
+              stroke={stroke} strokeWidth={selected || connecting ? 2 : 1.2} />
+            <rect x="0" y="9" width="3" height={NODE_H - 18} rx="1.5" fill={strip} />
+            <KindGlyph kind={node.kind} x={23} y={19} color={glyph} />
+            <text className="node-kind" x={38} y={23}>{node.kind}{connecting ? ' · LINK FROM' : ''}</text>
+            <text className="node-crit" x={NODE_W - 12} y={23} textAnchor="end">C{node.criticality}</text>
+            <text className="node-label" x={14} y={47}>{label}</text>
+            <text className="node-meta" x={14} y={66}>
               ×{node.replicas} · {node.load}/{node.capacity * node.replicas} rps
             </text>
-            {/* headroom bar */}
-            <rect x={104} y={52} width="40" height="5" rx="2.5" fill="#3a362c" />
-            <rect x={104} y={52} width={Math.max(2, 40 * Math.max(0, Math.min(1, spare)))} height="5" rx="2.5"
-              fill={spare < 0.2 ? '#e8490f' : spare < 0.45 ? '#c99327' : '#5d9470'} />
-            {/* criticality pips */}
-            {Array.from({ length: 5 }).map((_, i) => (
-              <circle key={i} cx={NODE_W - 14 - i * 11} cy={15} r="3"
-                fill={i < node.criticality ? '#e8490f' : '#3a362c'} />
-            ))}
+            <rect x={112} y={60} width="34" height="4" fill="#101012" />
+            <rect x={112} y={60} width={Math.max(2, 34 * Math.max(0, Math.min(1, spare)))} height="4"
+              fill={spare < 0.2 ? '#e8490f' : spare < 0.45 ? '#c99327' : '#6fae82'} />
+            <text className="node-meta" x={152} y={66}>{sparePct}%</text>
           </g>
         );
       })}

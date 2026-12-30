@@ -235,7 +235,7 @@ export default function Workspace({ user }: { user: User }) {
   }
 
   const filtered = projects.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
-  const scoreColor = !result ? '#a49c8a' : result.resilienceScore >= 75 ? '#5d9470'
+  const scoreColor = !result ? '#9a978c' : result.resilienceScore >= 75 ? '#6fae82'
     : result.resilienceScore >= 50 ? '#c99327' : '#e8490f';
 
   return (
@@ -244,7 +244,7 @@ export default function Workspace({ user }: { user: User }) {
         <Wordmark />
         <div className="who">
           <span className="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
-          <span><strong style={{ color: 'var(--paper)' }}>{user.name}</strong><br />{user.email}</span>
+          <span className="who-meta"><strong>{user.name}</strong><span>{user.email}</span></span>
           <button className="btn ghost small" onClick={async () => {
             await fetch('/api/auth/logout', { method: 'POST' });
             router.push('/'); router.refresh();
@@ -257,9 +257,9 @@ export default function Workspace({ user }: { user: User }) {
           <h2>Surveyed systems</h2>
           <input className="search-box" type="search" placeholder="Search projects…"
             value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search projects" />
-          {loading && <p style={{ color: 'var(--muted-dark)', fontSize: 14 }}>Loading your systems…</p>}
+          {loading && <p className="side-note">Loading your systems…</p>}
           {!loading && filtered.length === 0 && (
-            <p style={{ color: 'var(--muted-dark)', fontSize: 14 }}>
+            <p className="side-note">
               {projects.length === 0 ? 'No systems yet. Start from a template below.' : 'Nothing matches that search.'}
             </p>
           )}
@@ -275,7 +275,10 @@ export default function Workspace({ user }: { user: User }) {
             <h2>New survey</h2>
             {TEMPLATES.map((t) => (
               <button key={t.id} className="template-btn" onClick={() => void createFromTemplate(t.id)}>
-                {t.name}<span>{t.topology.nodes.length} components · ready to break</span>
+                <span className="template-plus" aria-hidden="true">+</span>
+                <span className="template-copy">{t.name}
+                  <span>{t.topology.nodes.length} components · ready to break</span>
+                </span>
               </button>
             ))}
           </div>
@@ -295,9 +298,6 @@ export default function Workspace({ user }: { user: User }) {
                   <p>{active.description}</p>
                 </div>
                 <div className="ws-actions">
-                  <span className="save-state" aria-live="polite">
-                    {saveState === 'saved' ? '● Saved' : saveState === 'saving' ? '● Saving…' : '● Unsaved changes'}
-                  </span>
                   <button className="btn ghost small" onClick={() => void renameProject()}>Rename</button>
                   <a className="btn ghost small" href={`/api/projects/${active.id}/export`}>Export report</a>
                   <button className="btn ghost small" onClick={() => void deleteProject()}>Delete</button>
@@ -309,6 +309,7 @@ export default function Workspace({ user }: { user: User }) {
                   <button key={kind} className="chip" onClick={() => addNode(kind)}
                     title={KIND_META[kind].blurb}>+ {KIND_META[kind].label}</button>
                 ))}
+                <span className="toolbar-divider" aria-hidden="true" />
                 <button className={`chip ${connectFrom ? 'on' : ''}`}
                   onClick={() => {
                     if (connectFrom) setConnectFrom(null);
@@ -317,7 +318,7 @@ export default function Workspace({ user }: { user: User }) {
                   }}>
                   {connectFrom ? 'Click the dependency…' : 'Link dependency'}
                 </button>
-                <span className="hint">drag to arrange · click to inspect</span>
+                <span className="hint">drag to arrange · click to inspect · link to connect</span>
               </div>
 
               <div className="canvas-wrap">
@@ -336,7 +337,7 @@ export default function Workspace({ user }: { user: User }) {
               </div>
 
               {result && (
-                <section className="panel-card" style={{ marginTop: 18 }} aria-label="Cascade replay">
+                <section className="panel-card replay-card" aria-label="Cascade replay">
                   <h3>Cascade replay, {result.originLabel} fails</h3>
                   <p>Scrub the timeline or press play. Each wave is one hop of failure travelling
                     backwards through dependents. This is the median of {result.input.runs} runs.</p>
@@ -434,8 +435,8 @@ export default function Workspace({ user }: { user: User }) {
                   <section className="panel-card" aria-label="Resilience result">
                     <div className="score-row">
                       <div className="score-dial">
-                        <svg width="118" height="118" viewBox="0 0 118 118">
-                          <circle cx="59" cy="59" r="50" fill="none" stroke="#3a362c" strokeWidth="9" />
+                        <svg width="112" height="112" viewBox="0 0 118 118">
+                          <circle cx="59" cy="59" r="50" fill="none" stroke="#26262c" strokeWidth="9" />
                           <circle cx="59" cy="59" r="50" fill="none" stroke={scoreColor} strokeWidth="9"
                             strokeLinecap="round" strokeDasharray={`${(result.resilienceScore / 100) * 314} 314`}
                             transform="rotate(-90 59 59)"
@@ -488,8 +489,9 @@ export default function Workspace({ user }: { user: User }) {
                     {result.recommendations.length === 0 && (
                       <p>No structural weaknesses found for this failure. Try breaking something else.</p>
                     )}
-                    {result.recommendations.map((rec) => (
+                    {result.recommendations.map((rec, i) => (
                       <article className={`rec ${rec.severity}`} key={rec.id}>
+                        <span className="rec-index" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                         <span className="sev">{rec.severity}</span>
                         <h4>{rec.title}</h4>
                         <p>{rec.detail}</p>
@@ -551,7 +553,7 @@ export default function Workspace({ user }: { user: User }) {
                   </div>
                 </div>
                 <p>
-                  Headroom: <strong style={{ color: 'var(--paper)' }}>
+                  Headroom: <strong style={{ color: '#ece9e2' }}>
                     {Math.round((1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) * 100)}%
                   </strong> spare capacity at baseline.
                 </p>
@@ -572,7 +574,7 @@ export default function Workspace({ user }: { user: User }) {
                           <strong>{other?.label}</strong>
                         </span>
                         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span style={{ fontSize: 12, color: 'var(--muted-dark)' }}>{edge.sync ? 'sync' : 'async'}</span>
+                          <span style={{ fontSize: 12, color: '#9a978c' }}>{edge.sync ? 'sync' : 'async'}</span>
                           <button className={`switch ${edge.sync ? 'on' : ''}`} role="switch"
                             aria-checked={edge.sync} aria-label={`Synchronous connection with ${other?.label}`}
                             onClick={() => mutateTopology({
@@ -624,6 +626,18 @@ export default function Workspace({ user }: { user: User }) {
           )}
         </aside>
       </div>
+
+      <footer className="status-bar" aria-label="Workspace status">
+        <span className="status-save" aria-live="polite">
+          <span className={`status-dot ${saveState === 'saved' ? '' : saveState}`} aria-hidden="true" />
+          {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving' : 'Unsaved changes'}
+        </span>
+        <span>{active ? `${active.topology.nodes.length} components` : '0 components'}</span>
+        <span className="status-optional">{active ? `${active.topology.edges.length} dependencies` : '0 dependencies'}</span>
+        <span className="status-optional">{selected ? `Selected: ${selected.label}` : 'No selection'}</span>
+        <span className="status-optional">Seed 42</span>
+        <span className="status-hint">drag to arrange · click to inspect · Link dependency to connect</span>
+      </footer>
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

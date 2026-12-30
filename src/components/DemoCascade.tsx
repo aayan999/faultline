@@ -54,8 +54,8 @@ export default function DemoCascade() {
           const A = byId.get(a)!; const B = byId.get(b)!;
           const hurt = B.wave <= shown && A.wave <= shown + 1 && shown > 0;
           return (
-            <line key={`${a}-${b}`} x1={A.x + 52} y1={A.y} x2={B.x - 52} y2={B.y}
-              stroke={hurt ? '#e8490f' : '#57523f'} strokeWidth={hurt ? 2.2 : 1.4}
+            <line key={`${a}-${b}`} x1={A.x + 56} y1={A.y} x2={B.x - 56} y2={B.y}
+              stroke={hurt ? '#e8490f' : '#4b4b55'} strokeWidth={hurt ? 2.2 : 1.4}
               strokeDasharray="4 6" style={{ transition: 'stroke .5s' }}>
               <animate attributeName="stroke-dashoffset" from="20" to="0" dur="1.2s" repeatCount="indefinite" />
             </line>
@@ -66,21 +66,21 @@ export default function DemoCascade() {
           const isOrigin = node.id === 'db';
           const state = wave === 0 ? 'healthy' : down ? 'down' : 'healthy';
           return (
-            <g key={node.id} transform={`translate(${node.x - 52}, ${node.y - 24})`}>
-              <rect width="104" height="48" rx="10"
-                fill={state === 'down' ? '#3a1a0c' : '#23201a'}
-                stroke={state === 'down' ? '#e8490f' : '#4a4638'} strokeWidth={isOrigin && wave > 0 ? 2.4 : 1.4}
+            <g key={node.id} transform={`translate(${node.x - 56}, ${node.y - 25})`}>
+              <rect width="112" height="50" rx="8"
+                fill={state === 'down' ? '#2a1712' : '#1c1c21'}
+                stroke={state === 'down' ? '#e8490f' : '#33333b'} strokeWidth={isOrigin && wave > 0 ? 2.2 : 1.2}
                 style={{ transition: 'fill .5s, stroke .5s' }} />
               {state === 'down' && (
-                <circle cx="52" cy="24" r="30" fill="none" stroke="#e8490f" strokeWidth="1.4" opacity="0.7">
+                <circle cx="56" cy="25" r="30" fill="none" stroke="#e8490f" strokeWidth="1.4" opacity="0.7">
                   <animate attributeName="r" values="26;58" dur="1.6s" repeatCount="indefinite" />
                   <animate attributeName="opacity" values="0.7;0" dur="1.6s" repeatCount="indefinite" />
                 </circle>
               )}
-              <text x="52" y="22" textAnchor="middle" fontSize="13" fontWeight="650"
-                fill={state === 'down' ? '#ffb59d' : '#f3efe6'} fontFamily="var(--sans)">{node.label}</text>
-              <text x="52" y="38" textAnchor="middle" fontSize="9" letterSpacing="2"
-                fill={state === 'down' ? '#e8490f' : '#a49c8a'} fontFamily="var(--mono)">
+              <text x="56" y="23" textAnchor="middle" fontSize="13" fontWeight="650"
+                fill={state === 'down' ? '#ffb59d' : '#ece9e2'} fontFamily="var(--sans)">{node.label}</text>
+              <text x="56" y="39" textAnchor="middle" fontSize="8" letterSpacing="1.2"
+                fill={state === 'down' ? '#ff8a6b' : '#9a978c'} fontFamily="var(--mono)">
                 {state === 'down' ? (isOrigin ? 'ORIGIN · DOWN' : 'DOWN') : 'HEALTHY'}
               </text>
             </g>
@@ -95,6 +95,10 @@ export default function DemoCascade() {
         <p className="demo-caption" aria-live="polite">
           <strong>{wave === 0 ? 't = 0.' : `Wave ${shown}.`}</strong> {CAPTIONS[wave === 0 ? 0 : shown]}
         </p>
+      </div>
+      <div className="demo-meta">
+        <span>Seed <b>42</b> · <b>500</b> runs · median cascade</span>
+        <span>Origin: <b>Postgres primary</b></span>
       </div>
     </div>
   );
