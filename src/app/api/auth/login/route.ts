@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import { crossOriginRejection } from '@/lib/security';
 import { createSession, findUserByEmail, rateLimit, verifyPassword } from '@/lib/server';
 
 export async function POST(req: Request) {
+  const rejected = crossOriginRejection(req); if (rejected) return rejected;
   const body = await req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
   const password = String(body?.password ?? '');

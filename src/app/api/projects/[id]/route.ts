@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { crossOriginRejection } from '@/lib/security';
 import { currentUser, deleteProject, getProject, updateProject } from '@/lib/server';
 import { sanitizeTopology, validateTopology } from '@/lib/simulation';
 
@@ -14,6 +15,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 export async function PUT(req: Request, { params }: Ctx) {
+  const rejected = crossOriginRejection(req); if (rejected) return rejected;
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   const body = await req.json().catch(() => null);
@@ -40,7 +42,8 @@ export async function PUT(req: Request, { params }: Ctx) {
   return NextResponse.json({ project });
 }
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
+  const rejected = crossOriginRejection(req); if (rejected) return rejected;
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   if (!(await deleteProject(user.id, (await params).id)))

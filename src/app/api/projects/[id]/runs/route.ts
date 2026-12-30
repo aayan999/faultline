@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { crossOriginRejection } from '@/lib/security';
 import { currentUser, getProject, listRuns, rateLimit, saveRun } from '@/lib/server';
 import { simulate, validateTopology } from '@/lib/simulation';
 import type { SimulationInput } from '@/lib/types';
@@ -15,6 +16,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 export async function POST(req: Request, { params }: Ctx) {
+  const rejected = crossOriginRejection(req); if (rejected) return rejected;
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   if (!rateLimit(`run:${user.id}`, 60, 60_000))

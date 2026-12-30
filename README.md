@@ -117,7 +117,12 @@ to expose structural single points of failure. Full detail in
 
 Copy `.env.example` to `.env.local`. Key variables: `DATABASE_URL`
 (Postgres in production; unset means local SQLite), `DATABASE_PATH`,
-`SESSION_SECRET`, `SEED_DEMO`, `COOKIE_SECURE` (set to `1` behind HTTPS).
+`SESSION_SECRET`, `SEED_DEMO`, `COOKIE_SECURE` (Secure cookies are on in
+production by default), and the OAuth pairs `GITHUB_CLIENT_ID` /
+`GITHUB_CLIENT_SECRET` and `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+Sign-in supports email/password plus GitHub and Google OAuth; a provider
+button appears only when its pair is configured, and accounts link by
+provider-verified email.
 
 ## Project documents
 

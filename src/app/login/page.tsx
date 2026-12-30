@@ -1,2 +1,7 @@
 import AuthForm from '@/components/AuthForm';
-export default function Page() { return <AuthForm mode="login" />; }
+import { configuredProviders } from '@/lib/oauth';
+
+export const dynamic = 'force-dynamic';
+export default function Page() {
+  return <AuthForm mode="login" oauth={configuredProviders()} />;
+}

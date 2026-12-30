@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { crossOriginRejection } from '@/lib/security';
 import { createProject, currentUser, listProjects } from '@/lib/server';
 import { sanitizeTopology, validateTopology } from '@/lib/simulation';
 import { TEMPLATES } from '@/lib/templates';
@@ -12,6 +13,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const rejected = crossOriginRejection(req); if (rejected) return rejected;
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   const body = await req.json().catch(() => null);

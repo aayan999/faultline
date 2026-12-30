@@ -20,7 +20,7 @@ Browser
   └─ /app         Workspace (client): canvas editor, simulate, inspect, history
         │  fetch JSON
 Next.js route handlers  (/api/*)
-  ├─ auth/*       register, login, logout, me
+  ├─ auth/*       register, login, logout, me, oauth/[provider] + callback
   ├─ projects     CRUD + templates
   ├─ projects/[id]/runs    run simulation, list history
   ├─ projects/[id]/export  JSON report
@@ -73,6 +73,7 @@ databases without a cache. Ranked by estimated score gain, capped at six.
 
 ```sql
 users    (id PK, name, email UNIQUE, password_hash, created_at)
+oauth_accounts (provider + provider_user_id PK, user_id FK, created_at)
 sessions (token_hash PK, user_id FK→users ON DELETE CASCADE, expires_at, created_at)
 projects (id PK, user_id FK, name, description, topology JSON, created_at, updated_at)
 runs     (id PK, project_id FK, user_id FK, result JSON, created_at)
@@ -89,19 +90,39 @@ on first use, recorded in `schema_migrations`.
 ## Security
 
 - Passwords: scrypt (64-byte, per-user salt), constant-time comparison.
-- Sessions: 32-byte random tokens; only a SHA-256 hash (keyed with
-  `SESSION_SECRET`) is stored; HttpOnly, SameSite=Lax cookies; 14-day expiry;
-  server-side revocation on logout. `COOKIE_SECURE=1` behind HTTPS.
+  OAuth-only accounts carry a sentinel hash that never verifies, so
+  password login fails closed for them.
+- OAuth: Google and GitHub authorization-code flow with a provider-bound
+  state nonce in an HttpOnly cookie (10 minutes). Codes are exchanged
+  server-side; the client secret never reaches the browser. Accounts
+  resolve by stored identity first, then link by provider-verified email
+  only (GitHub requires a verified primary email, Google requires
+  `email_verified`), else create. A provider is offered only when both
+  its env vars are set. All failures redirect to a generic login error.
+- Sessions: signed self-contained tokens (payload + HMAC) with a keyed
+  SHA-256 revocation record in the database, checked on every request so
+  logout revokes immediately; HttpOnly, SameSite=Lax cookies, Secure in
+  production (`COOKIE_SECURE=0` opts out for plain-http self-hosting),
+  14-day expiry. Without `SESSION_SECRET`, production falls back to a
+  per-process random secret rather than a known one.
+- CSRF: SameSite=Lax cookies plus an Origin check on every
+  state-changing API route (cross-origin POST/PUT/DELETE rejected).
 - Authorization: every project/run query is scoped by `user_id`; another
   user's project returns 404 (existence is not leaked). Verified by test.
 - Validation: server-side on every input (names, email shape, topology
   invariants, simulation ranges); topology caps (60 nodes / 160 edges) bound
   simulation cost.
-- Rate limiting: fixed-window per email/IP for auth, per user for simulation
-  runs (in-memory; correct for single-node, documented as such).
+- Rate limiting: fixed-window per email/IP for auth (including OAuth
+  start/callback), per user for simulation runs (in-memory per instance;
+  documented as such).
 - Headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
-  `Referrer-Policy`, `Permissions-Policy`; `poweredByHeader` off.
-- No secrets in the repo; `.env.example` documents every variable.
+  `Referrer-Policy`, `Permissions-Policy`, HSTS, and an enforcing CSP for
+  frame/base/object/form directives. The full CSP is report-only: Next.js
+  hydration and the inline theme script need `unsafe-inline` today, and
+  nonce plumbing would make the static landing page dynamic.
+- Error messages are generic where detail would leak account existence
+  or internals. No secrets in the repo; `.env.example` documents every
+  variable.
 
 ## Performance
 
@@ -124,9 +145,11 @@ makes those deployment changes, not rewrites.
 
 ## Testing
 
-Vitest, 30 tests: RNG determinism, headroom maths, articulation points,
+Vitest, 77 tests: RNG determinism, headroom maths, articulation points,
 betweenness sanity, simulation reproducibility, directional truths (database
 death hurts more than cache death; async protects; replicas help; partial
 intensity degrades), cost maths, recommendation presence, topology validation,
-password hashing, rate limiting, driver selection and SQL translation. Plus a Playwright-core E2E/screenshot script
+password hashing, rate limiting, driver selection, SQL translation,
+OAuth state/config/linking/profile parsing with mocked provider fetch,
+origin checks and cookie flags. Plus a Playwright-core E2E/screenshot script
 and manual API smoke tests (auth, isolation, export, invalid input).

@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
+import { crossOriginRejection } from '@/lib/security';
 import { createSession, createUser, findUserByEmail, rateLimit } from '@/lib/server';
 import { TEMPLATES } from '@/lib/templates';
 import { createProject } from '@/lib/server';
 
 export async function POST(req: Request) {
+  const rejected = crossOriginRejection(req); if (rejected) return rejected;
   if (!rateLimit(`register:${req.headers.get('x-forwarded-for') ?? 'local'}`, 10, 60_000))
     return NextResponse.json({ error: 'Too many attempts. Wait a minute.' }, { status: 429 });
   const body = await req.json().catch(() => null);

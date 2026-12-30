@@ -1,6 +1,8 @@
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { createDb, migrate, type QueryDb } from './db';
+import { decideLink, type OAuthProfile } from './oauth';
+import { cookieSecure } from './security';
 import { TEMPLATES } from './templates';
 import type { Project, SavedRun, SimulationResult, Topology } from './types';
 
@@ -113,7 +115,7 @@ export async function createSession(userId: string, user?: SessionUser): Promise
   const store = await cookies();
   store.set('faultline_session', token, {
     httpOnly: true, sameSite: 'lax', path: '/', expires,
-    secure: Boolean(process.env.VERCEL) || (process.env.NODE_ENV === 'production' && process.env.COOKIE_SECURE === '1'),
+    secure: cookieSecure(),
   });
 }
 
@@ -173,6 +175,79 @@ export async function createUser(name: string, email: string, password: string):
     'INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
     [user.id, user.name, user.email, hashPassword(password), now()]);
   return user;
+}
+
+/**
+ * Sentinel password hash for OAuth-only accounts. users.password_hash is
+ * NOT NULL, so instead of a schema change these rows carry a value that
+ * verifyPassword can never accept (it is not scrypt:salt:hash shaped, so
+ * verification fails closed). Email/password login for such an account
+ * always returns the generic incorrect-credentials error.
+ */
+export const OAUTH_ONLY_PASSWORD_HASH = 'oauth-only:no-password-set';
+
+export interface OAuthSignIn { user: SessionUser; created: boolean }
+
+/**
+ * Resolve a verified OAuth profile to a local account: existing identity
+ * first, then link by verified email, else create. The profile email is
+ * provider-verified by the time it gets here (see oauth.ts), which is
+ * what makes email linking safe. Insert-or-ignore plus re-read keeps
+ * concurrent first sign-ins from creating duplicates.
+ */
+export async function findOrCreateOAuthUser(profile: OAuthProfile): Promise<OAuthSignIn> {
+  const database = await db();
+  const email = profile.email.toLowerCase();
+
+  const identityRows = await database.query(
+    `SELECT u.id, u.name, u.email FROM oauth_accounts o JOIN users u ON u.id = o.user_id
+     WHERE o.provider = ? AND o.provider_user_id = ?`,
+    [profile.provider, profile.providerUserId]);
+  const emailUser = identityRows[0] ? undefined : await findUserByEmail(email);
+  const decision = decideLink({
+    identityUserId: identityRows[0] ? String(identityRows[0].id) : null,
+    emailUserId: emailUser?.id ?? null,
+  });
+
+  if (decision === 'identity') {
+    const row = identityRows[0];
+    return { user: { id: String(row.id), name: String(row.name), email: String(row.email) }, created: false };
+  }
+
+  let user: SessionUser;
+  let created = false;
+  if (decision === 'link-email' && emailUser) {
+    user = { id: emailUser.id, name: emailUser.name, email: emailUser.email };
+  } else {
+    user = { id: newId(), name: profile.name.trim().slice(0, 60), email };
+    const inserted = await database.execute(
+      'INSERT OR IGNORE INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+      [user.id, user.name, user.email, OAUTH_ONLY_PASSWORD_HASH, now()]);
+    if (inserted.changes > 0) {
+      created = true;
+    } else {
+      // Lost a race with a concurrent sign-in or registration for this
+      // email; adopt the row that won.
+      const winner = await findUserByEmail(email);
+      if (!winner) throw new Error('oauth account creation failed');
+      user = { id: winner.id, name: winner.name, email: winner.email };
+    }
+  }
+
+  await database.execute(
+    'INSERT OR IGNORE INTO oauth_accounts (provider, provider_user_id, user_id, created_at) VALUES (?, ?, ?, ?)',
+    [profile.provider, profile.providerUserId, user.id, now()]);
+  // If a concurrent sign-in linked this identity to a different row,
+  // that row is the account; return it so both sessions agree.
+  const linked = await database.query(
+    `SELECT u.id, u.name, u.email FROM oauth_accounts o JOIN users u ON u.id = o.user_id
+     WHERE o.provider = ? AND o.provider_user_id = ?`,
+    [profile.provider, profile.providerUserId]);
+  if (linked[0] && String(linked[0].id) !== user.id) {
+    const row = linked[0];
+    return { user: { id: String(row.id), name: String(row.name), email: String(row.email) }, created: false };
+  }
+  return { user, created };
 }
 
 /* ---------------- projects & runs ---------------- */
