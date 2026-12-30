@@ -109,9 +109,9 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
               d={`M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`}
               markerEnd={`url(#${hurt ? 'arrow-hurt' : 'arrow'})`}
               opacity={edge.sync ? 1 : 0.55} />
-            {!edge.sync && (
+            {Math.abs(x2 - x1) > 110 && (
               <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 7} textAnchor="middle"
-                fontSize="9" letterSpacing="2" fill="#9a978c" fontFamily="var(--mono)">ASYNC</text>
+                fontSize="9" letterSpacing="2" fill="#9a978c" fontFamily="var(--mono)">{edge.sync ? 'SYNC' : 'ASYNC'}</text>
             )}
           </g>
         );
