@@ -1211,7 +1211,8 @@ export default function Workspace({ user }: { user: User }) {
                     </div>
                   )}
                   <div className={`sim-results ${resultStale ? 'stale' : ''}`}>
-                  <section className="panel-card" aria-label="Resilience result">
+                  <section className="panel-card res-section" aria-label="Resilience result">
+                    <SectionHead index="05" title="Result" aside="seed 42" />
                     <div className="score-row">
                       <div className="score-dial">
                         <svg width="112" height="112" viewBox="0 0 118 118">
@@ -1252,10 +1253,9 @@ export default function Workspace({ user }: { user: User }) {
                     </div>
                   </section>
 
-                  <section className="panel-card" aria-label="Component risk">
-                    <h3>Who falls, and how often</h3>
-                    <p>Share of {result.input.runs} runs ending down.</p>
-                    <div style={{ height: 8 }} />
+                  <section className="panel-card res-section" aria-label="Component risk">
+                    <SectionHead index="06" title="Who falls, and how often" aside={`${result.input.runs} runs`} />
+                    <p className="insp-note">Share of runs ending down. Click a row to inspect.</p>
                     {result.nodeRisks.map((risk) => (
                       <button type="button" className="risk-row risk-row-btn" key={risk.nodeId}
                         title={`Inspect ${risk.label}`}
@@ -1275,10 +1275,9 @@ export default function Workspace({ user }: { user: User }) {
                     ))}
                   </section>
 
-                  <section className="panel-card" aria-label="Recommendations">
-                    <h3>Harden in this order</h3>
-                    <p>Ranked by estimated resilience bought.</p>
-                    <div style={{ height: 14 }} />
+                  <section className="panel-card res-section" aria-label="Recommendations">
+                    <SectionHead index="07" title="Harden in this order" aside="ranked" />
+                    <p className="insp-note">Ranked by estimated resilience bought.</p>
                     {result.recommendations.length === 0 && (
                       <p>No structural weaknesses found for this failure. Try breaking something else.</p>
                     )}
@@ -1308,178 +1307,273 @@ export default function Workspace({ user }: { user: User }) {
 
           {tab === 'inspect' && (
             selectedEdge && active ? (
-              <section className="panel-card">
-                <h3>Dependency</h3>
-                <p>
-                  <strong style={{ color: 'var(--ws-text)' }}>
-                    {active.topology.nodes.find((n) => n.id === selectedEdge.source)?.label}
-                  </strong>
-                  {' '}depends on{' '}
-                  <strong style={{ color: 'var(--ws-text)' }}>
-                    {active.topology.nodes.find((n) => n.id === selectedEdge.target)?.label}
-                  </strong>
-                  . Failure travels backwards along this edge, from the dependency to the dependent.
-                </p>
-                <div style={{ height: 14 }} />
-                <div className="toggle-row">
-                  <span>
-                    {selectedEdge.sync ? 'Synchronous call' : 'Asynchronous, queue mediated'}
-                    <span style={{ display: 'block', fontSize: 12, color: 'var(--ws-muted)' }}>
-                      {selectedEdge.sync
-                        ? 'The dependent waits, so failure propagates hard.'
-                        : 'The dependent queues work, so failure mostly becomes delay.'}
-                    </span>
-                  </span>
-                  <button className={`switch ${selectedEdge.sync ? 'on' : ''}`} role="switch"
-                    aria-checked={selectedEdge.sync} aria-label="Synchronous dependency"
-                    onClick={() => mutateTopology({
-                      ...active.topology,
-                      edges: active.topology.edges.map((e) =>
-                        e.id === selectedEdge.id ? { ...e, sync: !e.sync } : e),
-                    })} />
+              <section className="panel-card insp" aria-label="Dependency editor">
+                <SectionHead index="01" title="Dependency" aside={selectedEdge.sync ? 'sync' : 'async'} />
+                <div className="edge-head">
+                  {(['source', 'target'] as const).map((end, i) => {
+                    const node = active.topology.nodes.find((n) => n.id === selectedEdge[end]);
+                    return (
+                      <span key={end} className="edge-end-wrap">
+                        {i === 1 && <span className="edge-arrow" aria-hidden="true">→</span>}
+                        <button type="button" className="edge-end"
+                          title={`Inspect ${node?.label ?? end}`}
+                          onClick={() => { if (node) { setSelectedId(node.id); setSelectedEdgeId(null); } }}>
+                          {node && <OriginGlyph kind={node.kind} />}
+                          <span className="edge-end-main">
+                            <span className="edge-end-label">{node?.label ?? 'Missing'}</span>
+                            <span className="edge-end-role">{end === 'source' ? 'dependent' : 'dependency'}</span>
+                          </span>
+                        </button>
+                      </span>
+                    );
+                  })}
                 </div>
-                <div style={{ height: 18 }} />
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button className="btn ghost small" onClick={() => {
-                    setSelectedId(selectedEdge.source); setSelectedEdgeId(null);
-                  }}>Inspect dependent</button>
-                  <button className="btn ghost small" onClick={() => {
-                    setSelectedId(selectedEdge.target); setSelectedEdgeId(null);
-                  }}>Inspect dependency</button>
-                  <button className="btn ghost small" style={{ color: 'var(--ws-danger-text)', borderColor: 'var(--danger)' }}
-                    onClick={deleteSelectedEdge}>Delete dependency</button>
+                <p className="insp-note">Failure travels backwards along this edge, from the dependency to the dependent.</p>
+                <div className="sim-section">
+                  <SectionHead index="02" title="Coupling" aside={selectedEdge.sync ? 'waits' : 'queues'} />
+                  <div className="segmented" role="group" aria-label="Coupling type">
+                    {([true, false] as const).map((sync) => (
+                      <button key={String(sync)} type="button" aria-pressed={selectedEdge.sync === sync}
+                        className={selectedEdge.sync === sync ? 'on' : ''}
+                        onClick={() => {
+                          if (selectedEdge.sync !== sync) mutateTopology({
+                            ...active.topology,
+                            edges: active.topology.edges.map((e) =>
+                              e.id === selectedEdge.id ? { ...e, sync } : e),
+                          });
+                        }}>
+                        {sync ? 'SYNC' : 'ASYNC'}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="insp-note">
+                    {selectedEdge.sync
+                      ? 'Synchronous call. The dependent waits, so failure propagates hard.'
+                      : 'Asynchronous, queue mediated. The dependent queues work, so failure mostly becomes delay.'}
+                  </p>
+                </div>
+                <div className="insp-actions">
+                  <button type="button" className="btn ghost small insp-action danger" onClick={deleteSelectedEdge}>
+                    Delete dependency
+                  </button>
                 </div>
               </section>
             ) : selected && active ? (
-              <section className="panel-card">
-                <h3>{selected.label}</h3>
-                <p>{KIND_META[selected.kind].blurb}</p>
-                <div style={{ height: 16 }} />
-                <div className="dark-field">
-                  <label htmlFor="node-label">Name</label>
-                  <input id="node-label" value={selected.label} maxLength={60}
-                    onChange={(e) => patchNode({ label: e.target.value })} />
+              <section className="panel-card insp" aria-label="Component editor">
+                <div className={`insp-head state-${states.get(selected.id) ?? 'healthy'}`}>
+                  <span className="insp-glyph" aria-hidden="true"><OriginGlyph kind={selected.kind} /></span>
+                  <span className="insp-head-main">
+                    <input className="insp-title" value={selected.label} maxLength={60}
+                      aria-label="Component name"
+                      onChange={(e) => patchNode({ label: e.target.value })} />
+                    <span className="insp-meta">
+                      {KIND_META[selected.kind].label} · id {selected.id.slice(0, 6)} · C{selected.criticality}
+                      {result ? ` · ${(states.get(selected.id) ?? 'healthy')}` : ''}
+                    </span>
+                  </span>
                 </div>
-                <div className="dark-field">
-                  <label htmlFor="node-kind">Kind</label>
-                  <select id="node-kind" value={selected.kind}
-                    onChange={(e) => patchNode({ kind: e.target.value as NodeKind })}>
-                    {(Object.keys(KIND_META) as NodeKind[]).map((k) => (
-                      <option key={k} value={k}>{KIND_META[k].label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="two-col">
-                  <div className="dark-field">
-                    <label htmlFor="replicas">Replicas</label>
-                    <input id="replicas" type="number" min={1} max={50} value={selected.replicas}
-                      onChange={(e) => patchNode({ replicas: Math.max(1, Number(e.target.value) || 1) })} />
-                  </div>
-                  <div className="dark-field">
-                    <label htmlFor="criticality">Criticality 1–5</label>
-                    <input id="criticality" type="number" min={1} max={5} value={selected.criticality}
-                      onChange={(e) => patchNode({ criticality: Math.min(5, Math.max(1, Number(e.target.value) || 1)) })} />
-                  </div>
-                  <div className="dark-field">
-                    <label htmlFor="capacity">Capacity / replica (rps)</label>
-                    <input id="capacity" type="number" min={1} value={selected.capacity}
-                      onChange={(e) => patchNode({ capacity: Math.max(1, Number(e.target.value) || 1) })} />
-                  </div>
-                  <div className="dark-field">
-                    <label htmlFor="load">Baseline load (rps)</label>
-                    <input id="load" type="number" min={0} value={selected.load}
-                      onChange={(e) => patchNode({ load: Math.max(0, Number(e.target.value) || 0) })} />
-                  </div>
-                </div>
-                <p>
-                  Headroom: <strong style={{ color: 'var(--ws-text)' }}>
-                    {Math.round((1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) * 100)}%
-                  </strong> spare capacity at baseline.
-                </p>
-                <div style={{ height: 18 }} />
-                <h2>Dependencies</h2>
-                {active.topology.edges.filter((e) => e.source === selected.id || e.target === selected.id).length === 0 && (
-                  <p>No connections. Use Link dependency in the toolbar.</p>
-                )}
-                {active.topology.edges
-                  .filter((e) => e.source === selected.id || e.target === selected.id)
-                  .map((edge) => {
-                    const other = active.topology.nodes.find((n) =>
-                      n.id === (edge.source === selected.id ? edge.target : edge.source));
-                    return (
-                      <div key={edge.id} className="toggle-row">
-                        <span>
-                          {edge.source === selected.id ? 'depends on' : 'needed by'}{' '}
-                          <strong>{other?.label}</strong>
-                        </span>
-                        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span style={{ fontSize: 12, color: 'var(--ws-muted)' }}>{edge.sync ? 'sync' : 'async'}</span>
-                          <button className={`switch ${edge.sync ? 'on' : ''}`} role="switch"
-                            aria-checked={edge.sync} aria-label={`Synchronous connection with ${other?.label}`}
-                            onClick={() => mutateTopology({
-                              ...active.topology,
-                              edges: active.topology.edges.map((e) =>
-                                e.id === edge.id ? { ...e, sync: !e.sync } : e),
-                            })} />
-                          <button className="chip danger" aria-label={`Remove connection with ${other?.label}`}
-                            onClick={() => mutateTopology({
-                              ...active.topology,
-                              edges: active.topology.edges.filter((e) => e.id !== edge.id),
-                            })}>✕</button>
-                        </span>
+                <p className="insp-note">{KIND_META[selected.kind].blurb}</p>
+
+                <div className="sim-section">
+                  <SectionHead index="01" title="Parameters" aside="autosaved" />
+                  <div className="param-rows">
+                    <div className="param-row">
+                      <span className="param-label" id="insp-kind-label">Kind</span>
+                      <select className="param-select" value={selected.kind} aria-labelledby="insp-kind-label"
+                        onChange={(e) => patchNode({ kind: e.target.value as NodeKind })}>
+                        {(Object.keys(KIND_META) as NodeKind[]).map((k) => (
+                          <option key={k} value={k}>{KIND_META[k].label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="param-row">
+                      <span className="param-label" id="insp-replicas-label">Replicas</span>
+                      <div className="stepper param-stepper" role="group" aria-labelledby="insp-replicas-label">
+                        <button type="button" aria-label="Decrease replicas"
+                          onClick={() => patchNode({ replicas: Math.max(1, selected.replicas - 1) })}>−</button>
+                        <span className="stepper-value"><b>{selected.replicas}</b></span>
+                        <button type="button" aria-label="Increase replicas"
+                          onClick={() => patchNode({ replicas: Math.min(50, selected.replicas + 1) })}>+</button>
                       </div>
-                    );
-                  })}
-                <div style={{ height: 18 }} />
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button className="btn ghost small" onClick={duplicateSelected}>Duplicate</button>
-                  <button className="btn ghost small" style={{ color: 'var(--ws-danger-text)', borderColor: 'var(--danger)' }}
-                    onClick={deleteSelected}>Remove component</button>
+                    </div>
+                    <div className="param-row">
+                      <label className="param-label" htmlFor="insp-capacity">Capacity / replica</label>
+                      <span className="param-input">
+                        <input id="insp-capacity" type="number" min={1} value={selected.capacity}
+                          onChange={(e) => patchNode({ capacity: Math.max(1, Number(e.target.value) || 1) })} />
+                        <span aria-hidden="true">rps</span>
+                      </span>
+                    </div>
+                    <div className="param-row">
+                      <label className="param-label" htmlFor="insp-load">Baseline load</label>
+                      <span className="param-input">
+                        <input id="insp-load" type="number" min={0} value={selected.load}
+                          onChange={(e) => patchNode({ load: Math.max(0, Number(e.target.value) || 0) })} />
+                        <span aria-hidden="true">rps</span>
+                      </span>
+                    </div>
+                    <div className="param-row">
+                      <span className="param-label" id="insp-crit-label">Criticality</span>
+                      <div className="segmented param-seg" role="group" aria-labelledby="insp-crit-label">
+                        {[1, 2, 3, 4, 5].map((v) => (
+                          <button key={v} type="button" aria-pressed={selected.criticality === v}
+                            aria-label={`Criticality ${v} of 5`}
+                            className={selected.criticality === v ? 'on' : ''}
+                            onClick={() => patchNode({ criticality: v })}>
+                            C{v}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="param-row headroom-row">
+                      <span className="param-label">Headroom</span>
+                      <span className="headroom-cell">
+                        <span className="headroom-bar" aria-hidden="true">
+                          <i className={
+                            (1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) >= 0.4 ? 'ok'
+                              : (1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) >= 0.15 ? 'warn' : 'bad'}
+                            style={{ width: `${Math.max(0, Math.min(100,
+                              (1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) * 100))}%` }} />
+                        </span>
+                        <b>{Math.round((1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) * 100)}%</b>
+                      </span>
+                    </div>
+                  </div>
+                  <p className="insp-note">Spare capacity at baseline load, across all replicas.</p>
+                </div>
+
+                <div className="sim-section">
+                  <SectionHead index="02" title="Connections"
+                    aside={`${active.topology.edges.filter((e) => e.source === selected.id || e.target === selected.id).length} edges`} />
+                  {active.topology.edges.filter((e) => e.source === selected.id || e.target === selected.id).length === 0 && (
+                    <p className="insp-empty">NO CONNECTIONS · use Link dependency in the toolbar (L)</p>
+                  )}
+                  {([
+                    { title: 'Depends on', edges: active.topology.edges.filter((e) => e.source === selected.id) },
+                    { title: 'Needed by', edges: active.topology.edges.filter((e) => e.target === selected.id) },
+                  ]).map((group) => group.edges.length > 0 && (
+                    <div key={group.title} className="conn-group">
+                      <span className="conn-group-title">{group.title}</span>
+                      {group.edges.map((edge) => {
+                        const other = active.topology.nodes.find((n) =>
+                          n.id === (edge.source === selected.id ? edge.target : edge.source));
+                        if (!other) return null;
+                        return (
+                          <div key={edge.id} className="conn-row">
+                            <button type="button" className="conn-main"
+                              title={`Inspect ${other.label}`}
+                              onClick={() => { setSelectedId(other.id); setSelectedEdgeId(null); }}>
+                              <OriginGlyph kind={other.kind} />
+                              <span className="conn-label">{other.label}</span>
+                              <span className="conn-kind">{KIND_META[other.kind].label}</span>
+                            </button>
+                            <button type="button" aria-pressed={edge.sync}
+                              className={`conn-tag ${edge.sync ? 'sync' : 'async'}`}
+                              title={`Toggle coupling with ${other.label}`}
+                              aria-label={`${edge.sync ? 'Synchronous' : 'Asynchronous'} connection with ${other.label}, toggle`}
+                              onClick={() => mutateTopology({
+                                ...active.topology,
+                                edges: active.topology.edges.map((e) =>
+                                  e.id === edge.id ? { ...e, sync: !e.sync } : e),
+                              })}>
+                              {edge.sync ? 'SYNC' : 'ASYNC'}
+                            </button>
+                            <button type="button" className="conn-remove"
+                              aria-label={`Remove connection with ${other.label}`}
+                              title={`Remove connection with ${other.label}`}
+                              onClick={() => mutateTopology({
+                                ...active.topology,
+                                edges: active.topology.edges.filter((e) => e.id !== edge.id),
+                              })}>✕</button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="insp-actions">
+                  <button type="button" className="btn ghost small insp-action" onClick={duplicateSelected}>
+                    Duplicate
+                  </button>
+                  <button type="button" className="btn ghost small insp-action danger" onClick={deleteSelected}>
+                    Remove component
+                  </button>
                 </div>
               </section>
             ) : (
-              <section className="panel-card">
-                <h3>Nothing selected</h3>
-                <p>Click any component on the canvas to edit its replicas, capacity, load and
-                  criticality, the four numbers the cascade actually respects.</p>
+              <section className="panel-card insp insp-empty-state" aria-label="Nothing selected">
+                <SectionHead index="00" title="Inspect" aside="no selection" />
+                <p className="insp-empty">NO COMPONENT SELECTED</p>
+                <p className="insp-note">
+                  Click a component or a dependency edge on the canvas. Replicas, capacity, load
+                  and criticality are the four numbers the cascade actually respects.
+                </p>
+                <dl className="insp-keys">
+                  <div><dt>Click node</dt><dd>edit parameters</dd></div>
+                  <div><dt>Click edge</dt><dd>edit coupling</dd></div>
+                  <div><dt><kbd>L</kbd></dt><dd>link dependency</dd></div>
+                  <div><dt><kbd>Del</kbd></dt><dd>delete selection</dd></div>
+                  <div><dt><kbd>Ctrl</kbd>+<kbd>K</kbd></dt><dd>select by name</dd></div>
+                </dl>
               </section>
             )
           )}
 
           {tab === 'history' && (
-            <section className="panel-card">
-              <h3>Simulation history</h3>
-              <p>Every cascade you have run on this system. Click one to replay it.</p>
-              {history.length === 0 && <p style={{ marginTop: 14 }}>No runs yet. The first one is the memorable one.</p>}
-              {history.map((run, i) => (
-                <button key={run.id} className="history-row"
-                  onClick={() => {
-                    if (active?.topology.nodes.some((n) => n.id === run.result.input.originId)) {
-                      setOriginId(run.result.input.originId);
-                    }
-                    setIntensity(Math.round(run.result.input.intensity * 100));
-                    setRunsCount(run.result.input.runs);
-                    setDuration(run.result.input.durationMinutes);
-                    setCost(run.result.input.costPerMinute);
-                    setResult(run.result); setWave(run.result.maxWave); setTab('simulate');
-                  }}>
-                  <span>
-                    <b>{run.result.originLabel} fails</b>
-                    <span className="when">
-                      {new Date(run.createdAt).toLocaleString('en-IN')} · {run.result.input.runs} runs ·
-                      blast {Math.round(run.result.expectedBlastRadius * 100)}%
-                    </span>
-                  </span>
-                  <span className="score">{run.result.resilienceScore}
-                    {history[i + 1] && (
-                      <span className={`history-delta ${run.result.resilienceScore >= history[i + 1].result.resilienceScore ? 'good' : 'bad'}`}>
-                        {run.result.resilienceScore - history[i + 1].result.resilienceScore >= 0 ? '+' : ''}
-                        {run.result.resilienceScore - history[i + 1].result.resilienceScore}
+            <section className="panel-card hist" aria-label="Simulation history">
+              <SectionHead index="01" title="Run ledger" aside={`${history.length} runs`} />
+              <p className="insp-note">Every cascade run on this system, newest first. Click a row to replay it.</p>
+              {history.length === 0 && (
+                <p className="insp-empty">NO RUNS YET · the first one is the memorable one</p>
+              )}
+              <div className="hist-list">
+                {history.map((run, i) => {
+                  const score = run.result.resilienceScore;
+                  const band = score >= 75 ? 'ok' : score >= 50 ? 'warn' : 'bad';
+                  const older = history[i + 1];
+                  const delta = older ? score - older.result.resilienceScore : null;
+                  const current = result !== null
+                    && result.ranAt === run.result.ranAt
+                    && result.originLabel === run.result.originLabel;
+                  return (
+                    <button key={run.id} type="button"
+                      className={`hist-row ${current ? 'current' : ''}`}
+                      aria-current={current ? 'true' : undefined}
+                      title={`Replay: ${run.result.originLabel} fails, score ${score}`}
+                      onClick={() => {
+                        if (active?.topology.nodes.some((n) => n.id === run.result.input.originId)) {
+                          setOriginId(run.result.input.originId);
+                        }
+                        setIntensity(Math.round(run.result.input.intensity * 100));
+                        setRunsCount(run.result.input.runs);
+                        setDuration(run.result.input.durationMinutes);
+                        setCost(run.result.input.costPerMinute);
+                        setResult(run.result); setWave(run.result.maxWave); setTab('simulate');
+                      }}>
+                      <span className={`hist-score ${band}`}>{score}</span>
+                      <span className="hist-main">
+                        <span className="hist-origin">{run.result.originLabel} fails</span>
+                        <span className="hist-meta">
+                          {Math.round(run.result.input.intensity * 100)}% · {run.result.input.runs} runs ·{' '}
+                          {run.result.input.durationMinutes} min · blast {Math.round(run.result.expectedBlastRadius * 100)}%
+                        </span>
+                        <span className="hist-meta">
+                          {new Date(run.createdAt).toLocaleString('en-IN', {
+                            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+                          })}
+                        </span>
                       </span>
-                    )}
-                  </span>
-                </button>
-              ))}
+                      {delta !== null && (
+                        <span className={`hist-delta ${delta >= 0 ? 'good' : 'bad'}`}
+                          title="Score change vs next older run">
+                          {delta >= 0 ? '+' : ''}{delta}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </section>
           )}
         </aside>
