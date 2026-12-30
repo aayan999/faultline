@@ -35,7 +35,7 @@
   --ws-text: #17150f; --ws-text-2: #454136; --ws-muted: #6f6a5c;
   --ws-faint: #8a8474; --ws-faint-2: #a49c8a;
   --ws-danger-bg: #f6d9cc; --ws-danger-text: #b03a12; --ws-down-text: #c22e12;
-  --ws-ok: #3d7a4e; --ws-edge: #a89f88; --ws-edge-arrow: #8a8474;
+  --ws-ok: #3d7a4e; --ws-edge: #8d8471; --ws-edge-arrow: #6f6a5c;
   --ws-dot: rgba(23,21,15,.08); --ws-dot-2: rgba(23,21,15,.14);
   --node-fill: #fffdf7; --node-down-fill: #f9e3d8; --node-degraded-fill: #f6ecd2;
   --node-stroke: #c9bda0; --node-selected: #17150f;
@@ -359,7 +359,7 @@ html[data-theme='dark'] .theme-toggle .icon-moon { display: none; }
 .topo-node:focus-visible { outline: none; }
 .topo-node:focus-visible rect.body { stroke: var(--signal); stroke-width: 2.2; }
 .topo-node rect.body { transition: stroke .2s, fill .2s; }
-.edge-line { stroke: var(--ws-edge); stroke-width: 1.5; fill: none; }
+.edge-line { stroke: var(--ws-edge); stroke-width: 1.8; fill: none; }
 .edge-line.sync { stroke-dasharray: 5 6; animation: flow 1.4s linear infinite; }
 .edge-line.hurt { stroke: var(--signal); stroke-width: 2.2; }
 @keyframes flow { to { stroke-dashoffset: -11; } }

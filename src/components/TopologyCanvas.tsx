@@ -266,7 +266,7 @@ export default function TopologyCanvas({
             const dimmed = focusId !== null && !incident && !selected;
             const d = `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
             return (
-              <g key={edge.id} className="topo-edge" opacity={dimmed ? 0.18 : 1}>
+              <g key={edge.id} className="topo-edge" opacity={dimmed ? 0.28 : 1}>
                 <path className={`edge-line ${edge.sync ? 'sync' : ''} ${hurt ? 'hurt' : ''} ${selected ? 'selected' : ''} ${incident ? 'incident' : ''}`}
                   d={d}
                   markerEnd={`url(#${selected ? 'arrow-sel' : hurt ? 'arrow-hurt' : 'arrow'})`}
@@ -301,7 +301,7 @@ export default function TopologyCanvas({
             const dimmed = neighbors !== null && !neighbors.has(node.id);
             return (
               <g key={node.id} className="topo-node" transform={`translate(${node.x - NODE_W / 2}, ${node.y - NODE_H / 2})`}
-                opacity={dimmed ? 0.32 : 1}
+                opacity={dimmed ? 0.45 : 1}
                 tabIndex={0} role="button"
                 aria-label={`${node.label}, ${node.kind}, ${node.replicas} replicas, criticality ${node.criticality} of 5, state ${state}. Press Enter to select.`}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(node.id); } }}
