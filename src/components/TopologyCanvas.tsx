@@ -154,10 +154,10 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
             <text className="node-crit" x={NODE_W - 12} y={23} textAnchor="end">C{node.criticality}</text>
             <text className="node-label" x={14} y={47}>{label}</text>
             <text className="node-meta" x={14} y={66}>
-              ×{node.replicas} · {node.load}/{node.capacity * node.replicas} rps
+              ×{node.replicas} · {node.load}/{node.capacity * node.replicas}
             </text>
-            <rect x={112} y={60} width="34" height="4" fill="#101012" />
-            <rect x={112} y={60} width={Math.max(2, 34 * Math.max(0, Math.min(1, spare)))} height="4"
+            <rect x={118} y={60} width="30" height="4" fill="#101012" />
+            <rect x={112} y={60} width={Math.max(2, 30 * Math.max(0, Math.min(1, spare)))} height="4"
               fill={spare < 0.2 ? '#e8490f' : spare < 0.45 ? '#c99327' : '#6fae82'} />
             <text className="node-meta" x={152} y={66}>{sparePct}%</text>
           </g>

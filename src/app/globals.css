@@ -551,3 +551,15 @@ img, svg { display: block; }
     transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ---------- visual QA fixes ---------- */
+section[id] { scroll-margin-top: 84px; }
+.hero-copy, .product-copy { padding-left: 20px; }
+.workspace { height: 100dvh; overflow: hidden; }
+.ws-main, .ws-side, .ws-panel { min-height: 0; }
+.project-item .meta { white-space: nowrap; font-size: 9.5px; letter-spacing: .05em; }
+.pm-side-meta { white-space: nowrap; }
+@media (max-width: 940px) {
+  .workspace { height: auto; overflow: visible; }
+  .hero-copy, .product-copy { padding-left: 0; }
+}

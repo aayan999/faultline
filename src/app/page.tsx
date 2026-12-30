@@ -171,10 +171,10 @@ export default function LandingPage() {
                       {[
                         { kind: 'Client', crit: 'C5', label: 'Web storefront', meta: '×1 · 2100/4000 rps', spare: 48, left: '16%', top: '25%', state: '' },
                         { kind: 'Gateway', crit: 'C5', label: 'API gateway', meta: '×3 · 3400/7500 rps', spare: 55, left: '39%', top: '50%', state: '' },
-                        { kind: 'Service', crit: 'C5', label: 'Checkout service', meta: '×2 · 980/1400 rps', spare: 30, left: '63%', top: '24%', state: 'degraded' },
+                        { kind: 'Service', crit: 'C5', label: 'Checkout', meta: '×2 · 980/1400', spare: 30, left: '63%', top: '24%', state: 'degraded' },
                         { kind: 'Service', crit: 'C3', label: 'Catalog service', meta: '×3 · 1900/3600 rps', spare: 47, left: '63%', top: '76%', state: '' },
-                        { kind: 'Database', crit: 'C5', label: 'Postgres primary', meta: '×1 · 1350/1600 rps', spare: 16, left: '87%', top: '50%', state: 'down' },
-                        { kind: 'External', crit: 'C5', label: 'Payment provider', meta: '×1 · 520/900 rps', spare: 42, left: '87%', top: '86%', state: '' },
+                        { kind: 'Database', crit: 'C5', label: 'Postgres', meta: '×1 · 1350/1600', spare: 16, left: '87%', top: '50%', state: 'down' },
+                        { kind: 'External', crit: 'C5', label: 'Payments', meta: '×1 · 520/900', spare: 42, left: '87%', top: '86%', state: '' },
                       ].map((node) => (
                         <div key={node.label} className={`pm-node ${node.state}`}
                           style={{ left: node.left, top: node.top }}>
