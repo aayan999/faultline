@@ -17,6 +17,14 @@ export default function ThemeToggle() {
 
   useEffect(() => { setTheme(currentTheme()); }, []);
 
+  // The command palette toggles the theme through this event so this
+  // button's label and pressed state stay in sync.
+  useEffect(() => {
+    const onToggle = () => toggle();
+    window.addEventListener('faultline:toggle-theme', onToggle);
+    return () => window.removeEventListener('faultline:toggle-theme', onToggle);
+  });
+
   function toggle() {
     const next: Theme = currentTheme() === 'dark' ? 'light' : 'dark';
     const root = document.documentElement;

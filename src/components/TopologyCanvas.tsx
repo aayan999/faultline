@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
+} from 'react';
 import type { NodeKind, NodeState, Topology } from '@/lib/types';
 import { headroom } from '@/lib/simulation';
 
@@ -37,6 +39,9 @@ interface Props {
   topology: Topology;
   /** Changes when a different project opens: refit the view to its content. */
   fitKey: string;
+  /** Increment to request a fit-to-content, e.g. after auto-layout. */
+  fitSignal: number;
+  showMinimap: boolean;
   selectedId: string | null;
   selectedEdgeId: string | null;
   connectFrom: string | null;
@@ -49,15 +54,134 @@ interface Props {
   onDragStart: () => void;
 }
 
+export interface TopologyCanvasHandle {
+  fit: () => void;
+  exportDiagram: (format: 'png' | 'svg', filenameBase: string) => Promise<void>;
+}
+
 interface View { k: number; x: number; y: number }
 const FIT: View = { k: 1, x: 0, y: 0 };
 const FIT_MIN = 0.4;
 const FIT_MAX = 1.75;
 
-export default function TopologyCanvas({
-  topology, fitKey, selectedId, selectedEdgeId, connectFrom, snap, states,
+const MINIMAP_W = 180;
+const MINIMAP_H = 110;
+
+function Minimap({ topology, states, selectedId, view, size, onPanTo }: {
+  topology: Topology;
+  states: Map<string, NodeState>;
+  selectedId: string | null;
+  view: View;
+  size: { w: number; h: number };
+  onPanTo: (worldX: number, worldY: number) => void;
+}) {
+  const pad = 8;
+  // Frame the union of the diagram and the visible viewport, so the
+  // viewport rectangle stays truthful even when panned away from the nodes.
+  let minX = 0; let minY = 0; let maxX = VIEW_W; let maxY = VIEW_H;
+  if (topology.nodes.length > 0) {
+    minX = Math.min(...topology.nodes.map((n) => n.x)) - NODE_W / 2;
+    maxX = Math.max(...topology.nodes.map((n) => n.x)) + NODE_W / 2;
+    minY = Math.min(...topology.nodes.map((n) => n.y)) - NODE_H / 2;
+    maxY = Math.max(...topology.nodes.map((n) => n.y)) + NODE_H / 2;
+  }
+  const viewRect = size.w > 0 && size.h > 0 ? {
+    x: -view.x / view.k,
+    y: -view.y / view.k,
+    w: size.w / view.k,
+    h: size.h / view.k,
+  } : null;
+  if (viewRect) {
+    minX = Math.min(minX, viewRect.x); minY = Math.min(minY, viewRect.y);
+    maxX = Math.max(maxX, viewRect.x + viewRect.w);
+    maxY = Math.max(maxY, viewRect.y + viewRect.h);
+  }
+  const scale = Math.min(
+    (MINIMAP_W - pad * 2) / Math.max(1, maxX - minX),
+    (MINIMAP_H - pad * 2) / Math.max(1, maxY - minY),
+  );
+  const offsetX = pad + ((MINIMAP_W - pad * 2) - (maxX - minX) * scale) / 2;
+  const offsetY = pad + ((MINIMAP_H - pad * 2) - (maxY - minY) * scale) / 2;
+  const mapX = (wx: number) => offsetX + (wx - minX) * scale;
+  const mapY = (wy: number) => offsetY + (wy - minY) * scale;
+
+  function panFromPointer(e: React.PointerEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * (MINIMAP_W / rect.width);
+    const py = (e.clientY - rect.top) * (MINIMAP_H / rect.height);
+    onPanTo(minX + (px - offsetX) / scale, minY + (py - offsetY) / scale);
+  }
+
+  const stateFill = (id: string) => {
+    const state = states.get(id) ?? 'healthy';
+    return state === 'down' ? 'var(--signal)' : state === 'degraded' ? 'var(--ochre)' : 'var(--ws-ok)';
+  };
+
+  return (
+    <div className="canvas-minimap">
+      <svg width={MINIMAP_W} height={MINIMAP_H} viewBox={`0 0 ${MINIMAP_W} ${MINIMAP_H}`}
+        role="application" tabIndex={0}
+        aria-label="Minimap. Click or drag to pan the canvas. Arrow keys pan too."
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          panFromPointer(e);
+        }}
+        onPointerMove={(e) => { if (e.buttons & 1) panFromPointer(e); }}
+        onKeyDown={(e) => {
+          if (!viewRect) return;
+          const step = 120;
+          const cx = viewRect.x + viewRect.w / 2;
+          const cy = viewRect.y + viewRect.h / 2;
+          if (e.key === 'ArrowLeft') { e.preventDefault(); onPanTo(cx - step, cy); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); onPanTo(cx + step, cy); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); onPanTo(cx, cy - step); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); onPanTo(cx, cy + step); }
+        }}>
+        {topology.edges.map((edge) => {
+          const a = topology.nodes.find((n) => n.id === edge.source);
+          const b = topology.nodes.find((n) => n.id === edge.target);
+          if (!a || !b) return null;
+          return (
+            <line key={edge.id} x1={mapX(a.x)} y1={mapY(a.y)} x2={mapX(b.x)} y2={mapY(b.y)}
+              style={{ stroke: 'var(--ws-edge)' }} strokeWidth="1" opacity="0.7" />
+          );
+        })}
+        {topology.nodes.map((node) => (
+          <rect key={node.id}
+            x={mapX(node.x - NODE_W / 2)} y={mapY(node.y - NODE_H / 2)}
+            width={Math.max(5, NODE_W * scale)} height={Math.max(4, NODE_H * scale)}
+            rx="2"
+            style={{ fill: stateFill(node.id) }}
+            stroke={node.id === selectedId ? 'var(--ws-text)' : 'none'}
+            strokeWidth={node.id === selectedId ? 1.6 : 0}
+            opacity="0.92" />
+        ))}
+        {viewRect && (
+          <rect x={mapX(viewRect.x)} y={mapY(viewRect.y)}
+            width={Math.max(6, viewRect.w * scale)} height={Math.max(6, viewRect.h * scale)}
+            fill="var(--signal)" fillOpacity="0.08"
+            style={{ stroke: 'var(--signal)' }} strokeWidth="1.4" />
+        )}
+      </svg>
+    </div>
+  );
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+const TopologyCanvas = forwardRef<TopologyCanvasHandle, Props>(function TopologyCanvas({
+  topology, fitKey, fitSignal, showMinimap, selectedId, selectedEdgeId, connectFrom, snap, states,
   onSelect, onSelectEdge, onActivate, onMove, onDragStart,
-}: Props) {
+}, ref) {
   const svgRef = useRef<SVGSVGElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -151,6 +275,141 @@ export default function TopologyCanvas({
     }
   }, [size, fitKey, fitToContent]);
 
+  // External fit requests (auto-layout) arrive as an incrementing signal.
+  // The ref keeps the effect from refiring on every canvas resize.
+  const fitRef = useRef(fitToContent);
+  fitRef.current = fitToContent;
+  const lastFitSignal = useRef(0);
+  useEffect(() => {
+    if (fitSignal > 0 && fitSignal !== lastFitSignal.current) {
+      lastFitSignal.current = fitSignal;
+      fitRef.current();
+    }
+  }, [fitSignal]);
+
+  /**
+   * Serialize the diagram as a standalone SVG: content bounding box as the
+   * viewBox, theme canvas color as background, and every CSS variable or
+   * class-driven paint resolved to a computed inline value so the file
+   * renders correctly outside the app.
+   */
+  const buildExportSvg = useCallback((): { text: string; width: number; height: number } => {
+    const svg = svgRef.current;
+    if (!svg) throw new Error('Canvas is not ready yet.');
+    const nodes = nodesRef.current;
+    const pad = 48;
+    let minX = 0; let minY = 0; let maxX = VIEW_W; let maxY = VIEW_H;
+    if (nodes.length > 0) {
+      minX = Math.min(...nodes.map((n) => n.x)) - NODE_W / 2 - pad;
+      maxX = Math.max(...nodes.map((n) => n.x)) + NODE_W / 2 + pad;
+      minY = Math.min(...nodes.map((n) => n.y)) - NODE_H / 2 - pad;
+      maxY = Math.max(...nodes.map((n) => n.y)) + NODE_H / 2 + pad;
+    }
+    const width = Math.round(maxX - minX);
+    const height = Math.round(maxY - minY);
+    const background = getComputedStyle(document.documentElement)
+      .getPropertyValue('--ws-canvas').trim() || '#111114';
+
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    const originals = [svg, ...svg.querySelectorAll('*')];
+    const clones = [clone, ...clone.querySelectorAll('*')];
+    const paintProps = [
+      'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width',
+      'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
+      'font-size', 'font-weight', 'letter-spacing', 'text-anchor',
+    ];
+    originals.forEach((original, i) => {
+      const copy = clones[i] as Element;
+      if (!copy) return;
+      const computed = getComputedStyle(original as Element);
+      const declarations: string[] = [];
+      for (const prop of paintProps) {
+        const value = computed.getPropertyValue(prop);
+        if (value) declarations.push(`${prop}:${value}`);
+      }
+      const family = computed.getPropertyValue('font-family');
+      if (family) {
+        const fallback = /mono|consolas|courier/i.test(family) ? 'monospace' : 'sans-serif';
+        declarations.push(`font-family:${family}, ${fallback}`);
+      }
+      if (computed.textTransform === 'uppercase' && copy.children.length === 0 && copy.textContent) {
+        copy.textContent = copy.textContent.toUpperCase();
+      }
+      copy.setAttribute('style', declarations.join(';'));
+      if ((original as Element).matches('.canvas-bg, .survey-frame, .edge-hit, animate')) {
+        copy.setAttribute('data-export-remove', '1');
+      }
+      copy.removeAttribute('class');
+      copy.removeAttribute('tabindex');
+      copy.removeAttribute('role');
+      copy.removeAttribute('aria-label');
+      copy.removeAttribute('aria-hidden');
+    });
+
+    // Editor-only layers never belong in an exported diagram.
+    clone.querySelectorAll('[data-export-remove]').forEach((el) => el.remove());
+    // Classes were stripped above, so find the world group by its transform.
+    const world = [...clone.querySelectorAll(':scope > g')]
+      .find((g) => g.getAttribute('transform'));
+    world?.removeAttribute('transform');
+
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('x', String(minX));
+    bg.setAttribute('y', String(minY));
+    bg.setAttribute('width', String(width));
+    bg.setAttribute('height', String(height));
+    bg.setAttribute('fill', background);
+    if (world) clone.insertBefore(bg, world);
+    else clone.appendChild(bg);
+
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(width));
+    clone.setAttribute('height', String(height));
+    clone.setAttribute('viewBox', `${minX} ${minY} ${width} ${height}`);
+    clone.removeAttribute('preserveAspectRatio');
+    clone.setAttribute('style', `background:${background}`);
+    return { text: new XMLSerializer().serializeToString(clone), width, height };
+  }, []);
+
+  const exportDiagram = useCallback(async (format: 'png' | 'svg', filenameBase: string) => {
+    const { text, width, height } = buildExportSvg();
+    const svgBlob = new Blob([text], { type: 'image/svg+xml;charset=utf-8' });
+    if (format === 'svg') {
+      downloadBlob(svgBlob, `${filenameBase}-topology.svg`);
+      return;
+    }
+    const url = URL.createObjectURL(svgBlob);
+    try {
+      const image = new Image();
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('Could not rasterize the diagram.'));
+        image.src = url;
+      });
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas export is unavailable in this browser.');
+      const background = getComputedStyle(document.documentElement)
+        .getPropertyValue('--ws-canvas').trim() || '#111114';
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!png) throw new Error('Could not create the PNG file.');
+      downloadBlob(png, `${filenameBase}-topology.png`);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, [buildExportSvg]);
+
+  useImperativeHandle(ref, () => ({
+    fit: () => fitRef.current(),
+    exportDiagram,
+  }), [exportDiagram]);
+
   function zoomAt(clientX: number, clientY: number, factor: number) {
     const rect = svgRef.current!.getBoundingClientRect();
     const px = clientX - rect.left;
@@ -240,7 +499,7 @@ export default function TopologyCanvas({
 
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           {/* survey frame: corner coordinates and edge ticks */}
-          <g aria-hidden="true">
+          <g className="survey-frame" aria-hidden="true">
             <text className="axis-label" x={12} y={20}>0,0</text>
             <text className="axis-label" x={VIEW_W - 12} y={20} textAnchor="end">{VIEW_W},0</text>
             <text className="axis-label" x={12} y={VIEW_H - 12}>0,{VIEW_H}</text>
@@ -348,6 +607,15 @@ export default function TopologyCanvas({
         <span>C5 = criticality 5/5</span>
       </div>
 
+      {showMinimap && (
+        <Minimap topology={topology} states={states} selectedId={selectedId}
+          view={view} size={size}
+          onPanTo={(worldX, worldY) => {
+            fittedRef.current = false;
+            setView((v) => ({ ...v, x: size.w / 2 - v.k * worldX, y: size.h / 2 - v.k * worldY }));
+          }} />
+      )}
+
       <div className="canvas-zoom" role="group" aria-label="Canvas zoom controls">
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomCenter(1 / 1.25)}>−</button>
         <span className="zoom-pct" aria-live="polite">{Math.round(view.k * 100)}%</span>
@@ -357,4 +625,6 @@ export default function TopologyCanvas({
       </div>
     </div>
   );
-}
+});
+
+export default TopologyCanvas;

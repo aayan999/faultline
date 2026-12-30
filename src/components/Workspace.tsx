@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import TopologyCanvas from './TopologyCanvas';
+import TopologyCanvas, { type TopologyCanvasHandle } from './TopologyCanvas';
+import { autoLayoutPositions, fuzzyScore, slugify } from '@/lib/workspaceTools';
 import { Wordmark } from './Logo';
 import ThemeToggle from './ThemeToggle';
 import { TEMPLATES } from '@/lib/templates';
@@ -81,6 +82,12 @@ export default function Workspace({ user }: { user: User }) {
   const [replayOpen, setReplayOpen] = useState(false);
   const [replayPulse, setReplayPulse] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showMinimap, setShowMinimap] = useState(true);
+  const [fitSignal, setFitSignal] = useState(0);
+  const [activePreset, setActivePreset] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [paletteIndex, setPaletteIndex] = useState(0);
   const [past, setPast] = useState<Topology[]>([]);
   const [future, setFuture] = useState<Topology[]>([]);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
@@ -104,6 +111,9 @@ export default function Workspace({ user }: { user: User }) {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coalesce = useRef<{ key: string; time: number }>({ key: '', time: 0 });
+  const canvasRef = useRef<TopologyCanvasHandle>(null);
+  const paletteInputRef = useRef<HTMLInputElement>(null);
+  const paletteListRef = useRef<HTMLDivElement>(null);
 
   const active = projects.find((p) => p.id === activeId) ?? null;
   const selected = active?.topology.nodes.find((n) => n.id === selectedId) ?? null;
@@ -122,6 +132,7 @@ export default function Workspace({ user }: { user: User }) {
     try {
       setLeftCollapsed(window.localStorage.getItem('faultline-left-collapsed') === '1');
       setRightCollapsed(window.localStorage.getItem('faultline-right-collapsed') === '1');
+      setShowMinimap(window.localStorage.getItem('faultline-minimap') !== '0');
     } catch { /* storage unavailable: defaults stand */ }
   }, []);
 
@@ -138,6 +149,12 @@ export default function Workspace({ user }: { user: User }) {
     });
   }, []);
   const toggleReplay = useCallback(() => setReplayOpen((v) => !v), []);
+  const toggleMinimap = useCallback(() => {
+    setShowMinimap((v) => {
+      try { window.localStorage.setItem('faultline-minimap', v ? '0' : '1'); } catch { /* ignore */ }
+      return !v;
+    });
+  }, []);
 
   const loadHistory = useCallback(async (project: Project) => {
     try {
@@ -198,6 +215,13 @@ export default function Workspace({ user }: { user: User }) {
       const target = e.target as HTMLElement | null;
       const typing = !!target?.closest('input, select, textarea, [contenteditable="true"]');
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        setPaletteQuery('');
+        setPaletteIndex(0);
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'z') {
         if (typing) return;
         e.preventDefault();
@@ -210,7 +234,8 @@ export default function Workspace({ user }: { user: User }) {
       }
       if (typing || mod || e.altKey) return;
       if (e.key === 'Escape') {
-        if (showShortcuts) setShowShortcuts(false);
+        if (paletteOpen) setPaletteOpen(false);
+        else if (showShortcuts) setShowShortcuts(false);
         else if (replayOpen) setReplayOpen(false);
         else if (focusMode) setFocusMode(false);
         else if (connectFrom) setConnectFrom(null);
@@ -221,6 +246,10 @@ export default function Workspace({ user }: { user: User }) {
         toggleRight();
       } else if (e.key.toLowerCase() === 'f') {
         setFocusMode((v) => !v);
+      } else if (e.key.toLowerCase() === 'a') {
+        applyAutoLayout();
+      } else if (e.key.toLowerCase() === 'm') {
+        toggleMinimap();
       } else if ((e.key === 'Delete' || e.key === 'Backspace')) {
         if (selectedEdge) { e.preventDefault(); deleteSelectedEdge(); }
         else if (selected) { e.preventDefault(); deleteSelected(); }
@@ -235,6 +264,16 @@ export default function Workspace({ user }: { user: User }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  useEffect(() => {
+    if (paletteOpen) paletteInputRef.current?.focus();
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    paletteListRef.current
+      ?.querySelector('[data-active="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [paletteIndex, paletteQuery]);
 
   function applyTopology(next: Topology) {
     if (!active) return;
@@ -289,10 +328,90 @@ export default function Workspace({ user }: { user: User }) {
     applyTopology(next);
   }
 
+  function applyAutoLayout() {
+    if (!active || active.topology.nodes.length === 0) return;
+    const positions = autoLayoutPositions(active.topology);
+    mutateTopology({
+      ...active.topology,
+      nodes: active.topology.nodes.map((n) => {
+        const p = positions.get(n.id);
+        return p ? { ...n, x: p.x, y: p.y } : n;
+      }),
+    });
+    // Fit after the new positions render; one history entry covers the move.
+    setFitSignal((v) => v + 1);
+    showToast('Layout applied, undo with Ctrl+Z');
+  }
+
+  async function exportDiagram(format: 'png' | 'svg') {
+    if (!active) return;
+    try {
+      await canvasRef.current?.exportDiagram(format, slugify(active.name));
+      showToast(`Diagram exported as ${format.toUpperCase()}.`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Export failed.');
+    }
+  }
+
+  function toggleLinkMode() {
+    if (connectFrom) setConnectFrom(null);
+    else if (selectedId) setConnectFrom(selectedId);
+    else showToast('Select the dependent component first, then press Link.');
+  }
+
+  type ScenarioPreset = {
+    id: string;
+    label: string;
+    disabledReason?: string;
+    apply: () => void;
+  };
+
+  function scenarioPresets(): ScenarioPreset[] {
+    if (!active) return [];
+    const nodes = active.topology.nodes;
+    const database = nodes.find((n) => n.kind === 'database');
+    const cache = nodes.find((n) => n.kind === 'cache');
+    const origin = nodes.find((n) => n.id === originId);
+    const azTarget = nodes
+      .filter((n) => n.replicas === 1)
+      .sort((a, b) => b.criticality - a.criticality || a.label.localeCompare(b.label))[0];
+    return [
+      {
+        id: 'database-outage', label: 'Database outage',
+        disabledReason: database ? undefined : 'No database in this topology',
+        apply: () => { if (database) { setOriginId(database.id); setIntensity(100); } },
+      },
+      {
+        id: 'cache-loss', label: 'Cache loss',
+        disabledReason: cache ? undefined : 'No cache in this topology',
+        apply: () => { if (cache) { setOriginId(cache.id); setIntensity(100); } },
+      },
+      {
+        id: 'partial-degradation', label: 'Partial degradation',
+        disabledReason: origin ? undefined : 'Choose a failure origin first',
+        apply: () => setIntensity(40),
+      },
+      {
+        id: 'traffic-spike', label: 'Traffic spike',
+        disabledReason: origin ? undefined : 'Choose a failure origin first',
+        apply: () => {
+          setIntensity(30);
+          setDuration(30);
+          showToast('Traffic spike preset: 30% intensity for 30 minutes. Origin and cost unchanged.');
+        },
+      },
+      {
+        id: 'az-failure', label: 'AZ failure',
+        disabledReason: azTarget ? undefined : 'No single-replica component to knock out',
+        apply: () => { if (azTarget) { setOriginId(azTarget.id); setIntensity(80); } },
+      },
+    ];
+  }
+
   async function openProject(project: Project) {
     setActiveId(project.id);
     setSelectedId(null); setSelectedEdgeId(null); setConnectFrom(null); setResult(null); setWave(0);
-    setReplayOpen(false); setReplayPulse(false);
+    setReplayOpen(false); setReplayPulse(false); setActivePreset(null);
     setPast([]); setFuture([]);
     setOriginId(project.topology.nodes.find((n) => n.kind === 'database')?.id
       ?? project.topology.nodes[0]?.id ?? '');
@@ -514,6 +633,109 @@ export default function Workspace({ user }: { user: User }) {
   const scoreColor = !result ? 'var(--ws-muted)' : result.resilienceScore >= 75 ? 'var(--ws-ok)'
     : result.resilienceScore >= 50 ? '#c99327' : '#e8490f';
 
+  type PaletteAction = {
+    id: string;
+    label: string;
+    hint: string;
+    keywords: string;
+    disabled?: boolean;
+    run: () => void;
+  };
+
+  const paletteActions: PaletteAction[] = [
+    {
+      id: 'run', label: 'Run the cascade', hint: 'Simulate', keywords: 'simulate failure monte carlo',
+      disabled: !active || !originId || running,
+      run: () => { setTab('simulate'); void runSimulation(); },
+    },
+    {
+      id: 'focus', label: focusMode ? 'Exit focus mode' : 'Focus mode', hint: 'F',
+      keywords: 'fullscreen diagram expand',
+      run: () => setFocusMode((v) => !v),
+    },
+    {
+      id: 'layout', label: 'Auto-layout diagram', hint: 'A', keywords: 'arrange layers tidy organize',
+      disabled: !active || active.topology.nodes.length === 0,
+      run: applyAutoLayout,
+    },
+    ...(Object.keys(KIND_META) as NodeKind[]).map((kind) => ({
+      id: `add-${kind}`,
+      label: `Add ${KIND_META[kind].label.toLowerCase()}`,
+      hint: 'Component',
+      keywords: `new node ${kind} ${KIND_META[kind].blurb}`,
+      disabled: !active,
+      run: () => addNode(kind),
+    })),
+    {
+      id: 'link', label: connectFrom ? 'Cancel link mode' : 'Link dependency', hint: 'L',
+      keywords: 'connect edge depends',
+      run: toggleLinkMode,
+    },
+    {
+      id: 'undo', label: 'Undo topology edit', hint: 'Ctrl+Z', keywords: 'revert back',
+      disabled: past.length === 0, run: undo,
+    },
+    {
+      id: 'redo', label: 'Redo topology edit', hint: 'Ctrl+Shift+Z', keywords: 'forward again',
+      disabled: future.length === 0, run: redo,
+    },
+    {
+      id: 'theme', label: 'Toggle theme', hint: 'Dark / light', keywords: 'dark light mode appearance',
+      run: () => window.dispatchEvent(new Event('faultline:toggle-theme')),
+    },
+    {
+      id: 'minimap', label: showMinimap ? 'Hide minimap' : 'Show minimap', hint: 'M',
+      keywords: 'map overview navigation',
+      run: toggleMinimap,
+    },
+    {
+      id: 'export-png', label: 'Export diagram as PNG', hint: 'Download', keywords: 'image picture save',
+      disabled: !active, run: () => void exportDiagram('png'),
+    },
+    {
+      id: 'export-svg', label: 'Export diagram as SVG', hint: 'Download', keywords: 'vector image save',
+      disabled: !active, run: () => void exportDiagram('svg'),
+    },
+    ...projects
+      .filter((p) => p.id !== activeId)
+      .map((p) => ({
+        id: `project-${p.id}`,
+        label: `Switch to ${p.name}`,
+        hint: 'Project',
+        keywords: `open project system ${p.description}`,
+        run: () => void openProject(p),
+      })),
+    ...(active?.topology.nodes ?? []).map((n) => ({
+      id: `select-${n.id}`,
+      label: `Select ${n.label}`,
+      hint: KIND_META[n.kind].label,
+      keywords: `inspect component node ${n.kind}`,
+      run: () => { setSelectedId(n.id); setSelectedEdgeId(null); setTab('inspect'); },
+    })),
+    {
+      id: 'shortcuts', label: 'Keyboard shortcuts', hint: '?', keywords: 'help keys bindings',
+      run: () => setShowShortcuts(true),
+    },
+  ];
+
+  const paletteResults = paletteActions
+    .map((action, order) => {
+      const score = fuzzyScore(paletteQuery, `${action.label} ${action.keywords}`);
+      return score === null ? null : { action, order, score };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    .sort((a, b) => (paletteQuery.trim() ? b.score - a.score || a.order - b.order : a.order - b.order))
+    .map((entry) => entry.action);
+  const paletteActiveIndex = Math.min(paletteIndex, Math.max(0, paletteResults.length - 1));
+
+  function runPaletteAction(action: PaletteAction | undefined) {
+    if (!action || action.disabled) return;
+    setPaletteOpen(false);
+    setPaletteQuery('');
+    setPaletteIndex(0);
+    action.run();
+  }
+
   return (
     <div className={`workspace ${focusMode ? 'focus-mode' : ''}`}>
       <header className="ws-header">
@@ -642,13 +864,29 @@ export default function Workspace({ user }: { user: User }) {
                 <button className={`chip ${rightCollapsed ? 'on' : ''}`} onClick={toggleRight}
                   aria-pressed={rightCollapsed}
                   title="Toggle simulate panel (])">Panel</button>
-                <span className="hint">drag to arrange · scroll to zoom · F focus · ? shortcuts</span>
+                <span className="toolbar-divider" aria-hidden="true" />
+                <button className="chip" onClick={applyAutoLayout}
+                  title="Auto-layout: arrange in dependency layers (A)"
+                  aria-label="Auto-layout diagram">Layout</button>
+                <button className={`chip ${showMinimap ? 'on' : ''}`} onClick={toggleMinimap}
+                  aria-pressed={showMinimap}
+                  title="Toggle minimap (M)">Map</button>
+                <button className="chip" onClick={() => void exportDiagram('png')}
+                  title="Export diagram as PNG at 2x scale"
+                  aria-label="Export diagram as PNG">PNG</button>
+                <button className="chip" onClick={() => void exportDiagram('svg')}
+                  title="Export diagram as SVG"
+                  aria-label="Export diagram as SVG">SVG</button>
+                <span className="hint">Ctrl+K commands · drag to arrange · scroll to zoom · F focus</span>
               </div>
 
               <div className="canvas-wrap">
                 <TopologyCanvas
+                  ref={canvasRef}
                   topology={active.topology}
                   fitKey={active.id}
+                  fitSignal={fitSignal}
+                  showMinimap={showMinimap}
                   selectedId={selectedId}
                   selectedEdgeId={selectedEdgeId}
                   connectFrom={connectFrom}
@@ -750,10 +988,24 @@ export default function Workspace({ user }: { user: User }) {
               <section className="panel-card">
                 <h3>Break one thing</h3>
                 <p>Choose the origin. Everything else is evidence.</p>
+                <div style={{ height: 12 }} />
+                <div className="preset-row" role="group" aria-label="Scenario presets">
+                  {scenarioPresets().map((preset) => (
+                    <button key={preset.id} type="button"
+                      className={`preset-chip ${activePreset === preset.id ? 'on' : ''}`}
+                      aria-pressed={activePreset === preset.id}
+                      disabled={!!preset.disabledReason}
+                      title={preset.disabledReason ?? `Apply preset: ${preset.label}`}
+                      onClick={() => { preset.apply(); setActivePreset(preset.id); }}>
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
                 <div style={{ height: 14 }} />
                 <div className="dark-field">
                   <label htmlFor="origin">Failure starts at</label>
-                  <select id="origin" value={originId} onChange={(e) => setOriginId(e.target.value)}>
+                  <select id="origin" value={originId}
+                    onChange={(e) => { setOriginId(e.target.value); setActivePreset(null); }}>
                     {active.topology.nodes.map((n) => (
                       <option key={n.id} value={n.id}>{n.label} ({KIND_META[n.kind].label})</option>
                     ))}
@@ -762,7 +1014,7 @@ export default function Workspace({ user }: { user: User }) {
                 <div className="dark-field">
                   <label htmlFor="intensity">Intensity, severity of the event</label>
                   <input id="intensity" type="range" min={10} max={100} step={5} value={intensity}
-                    onChange={(e) => setIntensity(Number(e.target.value))} />
+                    onChange={(e) => { setIntensity(Number(e.target.value)); setActivePreset(null); }} />
                   <div className="range-row"><span>partial</span><span>{intensity}%</span><span>total</span></div>
                 </div>
                 <div className="two-col">
@@ -775,13 +1027,13 @@ export default function Workspace({ user }: { user: User }) {
                   <div className="dark-field">
                     <label htmlFor="duration">Outage minutes</label>
                     <input id="duration" type="number" min={1} max={10080} value={duration}
-                      onChange={(e) => setDuration(Number(e.target.value))} />
+                      onChange={(e) => { setDuration(Number(e.target.value)); setActivePreset(null); }} />
                   </div>
                 </div>
                 <div className="dark-field">
                   <label htmlFor="cost">Cost per minute of full outage (₹)</label>
                   <input id="cost" type="number" min={0} value={cost}
-                    onChange={(e) => setCost(Number(e.target.value))} />
+                    onChange={(e) => { setCost(Number(e.target.value)); setActivePreset(null); }} />
                 </div>
                 <button className="btn signal run-btn" onClick={() => void runSimulation()} disabled={running}>
                   {running ? <span className="spinner" aria-label="Simulating" /> : 'Run the cascade →'}
@@ -1093,7 +1345,7 @@ export default function Workspace({ user }: { user: User }) {
         </span>
         <span className="status-optional">{warnings.length === 0 ? 'Topology checks pass' : `${warnings.length} topology check${warnings.length === 1 ? '' : 's'}`}</span>
         <span className="status-optional">Seed 42</span>
-        <span className="status-hint">F focus · [ ] rails · L link · Ctrl+Z undo · ? shortcuts</span>
+        <span className="status-hint">Ctrl+K commands · F focus · A layout · M map · [ ] rails · ? shortcuts</span>
       </footer>
 
       {showShortcuts && (
@@ -1106,6 +1358,9 @@ export default function Workspace({ user }: { user: User }) {
                 onClick={() => setShowShortcuts(false)}>✕</button>
             </div>
             <dl className="shortcuts-list">
+              <div><dt><kbd>Ctrl</kbd>+<kbd>K</kbd></dt><dd>Command palette: run, add, export, switch, select</dd></div>
+              <div><dt><kbd>A</kbd></dt><dd>Auto-layout in dependency layers</dd></div>
+              <div><dt><kbd>M</kbd></dt><dd>Toggle minimap</dd></div>
               <div><dt><kbd>L</kbd></dt><dd>Link dependency from the selected component</dd></div>
               <div><dt><kbd>Del</kbd></dt><dd>Delete selected component or dependency</dd></div>
               <div><dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Undo topology edit</dd></div>
@@ -1118,6 +1373,62 @@ export default function Workspace({ user }: { user: User }) {
               <div><dt>Drag canvas</dt><dd>Pan. Double-click empty canvas to fit the diagram.</dd></div>
               <div><dt>Hover node</dt><dd>Highlight its dependents and dependencies</dd></div>
             </dl>
+          </div>
+        </div>
+      )}
+
+      {paletteOpen && (
+        <div className="modal-backdrop palette-backdrop" onClick={() => setPaletteOpen(false)}>
+          <div className="command-palette" role="dialog" aria-modal="true" aria-label="Command palette"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="palette-head">
+              <span className="palette-kicker" aria-hidden="true">⌘K</span>
+              <input ref={paletteInputRef} className="palette-input" type="text"
+                value={paletteQuery} placeholder="Run a command, switch project, select component…"
+                aria-label="Search commands"
+                role="combobox" aria-expanded="true" aria-controls="palette-list"
+                aria-activedescendant={paletteResults[paletteActiveIndex]
+                  ? `palette-option-${paletteResults[paletteActiveIndex].id}` : undefined}
+                onChange={(e) => { setPaletteQuery(e.target.value); setPaletteIndex(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setPaletteIndex((i) => Math.min(paletteResults.length - 1, i + 1));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setPaletteIndex((i) => Math.max(0, i - 1));
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    runPaletteAction(paletteResults[paletteActiveIndex]);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setPaletteOpen(false);
+                  }
+                }} />
+              <kbd className="palette-esc">Esc</kbd>
+            </div>
+            <div className="palette-list" id="palette-list" role="listbox"
+              aria-label="Commands" ref={paletteListRef}>
+              {paletteResults.length === 0 && (
+                <p className="palette-empty">No command matches “{paletteQuery}”.</p>
+              )}
+              {paletteResults.map((action, i) => (
+                <button key={action.id} type="button"
+                  id={`palette-option-${action.id}`}
+                  role="option" aria-selected={i === paletteActiveIndex}
+                  data-active={i === paletteActiveIndex}
+                  className={`palette-item ${i === paletteActiveIndex ? 'active' : ''}`}
+                  disabled={action.disabled}
+                  onMouseEnter={() => setPaletteIndex(i)}
+                  onClick={() => runPaletteAction(action)}>
+                  <span className="palette-label">{action.label}</span>
+                  <span className="palette-hint">{action.hint}</span>
+                </button>
+              ))}
+            </div>
+            <div className="palette-foot" aria-hidden="true">
+              <span>↑↓ navigate</span><span>Enter run</span><span>Esc close</span>
+            </div>
           </div>
         </div>
       )}
