@@ -64,7 +64,7 @@ export default function LandingPage() {
               <Link className="btn signal" href="/register">Run your first cascade →</Link>
               <Link className="btn ghost" href="/login">Open the demo</Link>
             </div>
-            <p className="hero-note">Demo account inside · no card · your topologies stay on your machine</p>
+            <p className="hero-note">Demo account inside · no card · break something in the next two minutes</p>
             <div className="hero-facts">
               <div><b>500</b><span>Monte Carlo runs</span></div>
               <div><b>7</b><span>Component kinds</span></div>
