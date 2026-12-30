@@ -34,12 +34,16 @@ export function rng(seed: number): () => number {
   };
 }
 
-export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+/** Clamp that survives NaN (falls to lo) and infinities (fall to the bounds). */
+export const clamp = (v: number, lo = 0, hi = 1) =>
+  Number.isNaN(v) ? lo : Math.min(hi, Math.max(lo, v));
+
+const finiteOr = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback);
 
 /** Fraction of provisioned capacity still spare at baseline load. */
 export function headroom(node: TopoNode): number {
-  const provisioned = Math.max(1, node.capacity * node.replicas);
-  return clamp(1 - node.load / provisioned, -1, 1);
+  const provisioned = Math.max(1, finiteOr(node.capacity, 0) * Math.max(0, finiteOr(node.replicas, 0)));
+  return clamp(1 - finiteOr(node.load, 0) / provisioned, -1, 1);
 }
 
 const KIND_BUFFER: Record<TopoNode['kind'], number> = {
@@ -53,7 +57,12 @@ export function dependentsOf(topology: Topology): Map<string, { nodeId: string; 
   const map = new Map<string, { nodeId: string; sync: boolean }[]>();
   for (const n of topology.nodes) map.set(n.id, []);
   for (const e of topology.edges) {
-    if (map.has(e.target) && map.has(e.source)) map.get(e.target)!.push({ nodeId: e.source, sync: e.sync });
+    if (!map.has(e.target) || !map.has(e.source) || e.source === e.target) continue;
+    const list = map.get(e.target)!;
+    const existing = list.find((d) => d.nodeId === e.source);
+    // Duplicate edges must not double-count stress; synchronous wins.
+    if (existing) existing.sync = existing.sync || e.sync;
+    else list.push({ nodeId: e.source, sync: e.sync });
   }
   return map;
 }
@@ -75,7 +84,10 @@ function runOnce(topology: Topology, input: SimulationInput, rand: () => number)
 
   // Replicas are assumed spread across failure domains, so even a total
   // event (one AZ, one bad deploy ring) rarely takes every copy at once.
-  const replicasLost = Math.max(1, Math.round(origin.replicas * Math.pow(clamp(input.intensity, 0.05, 1), 1.4) * 0.78));
+  const intensity = clamp(input.intensity, 0, 1);
+  if (intensity <= 0) return { states, events, blastRadius: 0, maxWave: 0 };
+  const replicasLost = Math.min(origin.replicas,
+    Math.max(1, Math.round(origin.replicas * Math.pow(Math.max(intensity, 0.05), 1.4) * 0.78)));
   const originDown = replicasLost >= origin.replicas;
   states.set(origin.id, originDown ? 'down' : 'degraded');
   events.push({
@@ -111,7 +123,7 @@ function runOnce(topology: Topology, input: SimulationInput, rand: () => number)
       const overload = headroom(node) < 0 ? Math.min(0.5, -headroom(node)) : 0;
       let p = 1.08 * clamp(s.amount, 0, 1.6);
       p *= 1 - spare * 0.55;                    // headroom absorbs retries and failover load
-      p *= 1 - KIND_BUFFER[node.kind] * 0.65;    // queues/caches buffer, databases do not
+      p *= 1 - (KIND_BUFFER[node.kind] ?? 0.15) * 0.65;    // queues/caches buffer, databases do not
       p /= 0.72 + 0.28 * node.replicas;            // replicas dilute, never eliminate
       p += overload;                            // already saturated nodes tip easily
       p = clamp(p, 0.01, 0.97);
@@ -148,9 +160,9 @@ function runOnce(topology: Topology, input: SimulationInput, rand: () => number)
 export function articulationPoints(topology: Topology): string[] {
   const adj = new Map<string, string[]>(topology.nodes.map((n) => [n.id, []]));
   for (const e of topology.edges) {
-    if (adj.has(e.source) && adj.has(e.target)) {
-      adj.get(e.source)!.push(e.target);
-      adj.get(e.target)!.push(e.source);
+    if (adj.has(e.source) && adj.has(e.target) && e.source !== e.target) {
+      if (!adj.get(e.source)!.includes(e.target)) adj.get(e.source)!.push(e.target);
+      if (!adj.get(e.target)!.includes(e.source)) adj.get(e.target)!.push(e.source);
     }
   }
   const disc = new Map<string, number>();
@@ -180,7 +192,10 @@ export function articulationPoints(topology: Topology): string[] {
 export function betweenness(topology: Topology): Map<string, number> {
   const ids = topology.nodes.map((n) => n.id);
   const adj = new Map<string, string[]>(ids.map((id) => [id, []]));
-  for (const e of topology.edges) if (adj.has(e.source) && adj.has(e.target)) adj.get(e.source)!.push(e.target);
+  for (const e of topology.edges) {
+    if (adj.has(e.source) && adj.has(e.target) && e.source !== e.target
+      && !adj.get(e.source)!.includes(e.target)) adj.get(e.source)!.push(e.target);
+  }
   const cb = new Map<string, number>(ids.map((id) => [id, 0]));
   for (const s of ids) {
     const stack: string[] = [];
@@ -287,7 +302,17 @@ function buildRecommendations(
     .slice(0, 6);
 }
 
-export function simulate(topology: Topology, input: SimulationInput): SimulationResult {
+export function simulate(topology: Topology, rawInput: SimulationInput): SimulationResult {
+  // The API validates ranges, but the engine must never emit NaN, negative
+  // cost, or crash on a malformed input that slips past a caller.
+  const input: SimulationInput = {
+    originId: String(rawInput.originId ?? ''),
+    intensity: clamp(finiteOr(rawInput.intensity, 0), 0, 1),
+    runs: rawInput.runs,
+    durationMinutes: Math.max(0, finiteOr(rawInput.durationMinutes, 0)),
+    costPerMinute: Math.max(0, finiteOr(rawInput.costPerMinute, 0)),
+    seed: finiteOr(rawInput.seed, 42),
+  };
   const runs = Math.round(clamp(input.runs, 25, 2000));
   const outcomes: RunOutcome[] = [];
   const downCount = new Map<string, number>();
@@ -337,24 +362,69 @@ export function simulate(topology: Topology, input: SimulationInput): Simulation
   };
 }
 
+const NODE_KINDS = new Set(['client', 'gateway', 'service', 'database', 'cache', 'queue', 'external']);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Validate untrusted topology JSON. Every field is type-checked, not just
+ * range-checked: a numeric label or null node used to throw here and turn
+ * a bad request into a 500, and an unknown kind or NaN coordinate used to
+ * sail through and poison the simulation.
+ */
 export function validateTopology(topology: Topology): string | null {
-  if (!topology || !Array.isArray(topology.nodes) || !Array.isArray(topology.edges)) return 'Topology must contain nodes and edges.';
+  if (!isRecord(topology) || !Array.isArray(topology.nodes) || !Array.isArray(topology.edges)) return 'Topology must contain nodes and edges.';
   if (topology.nodes.length === 0) return 'Add at least one component.';
   if (topology.nodes.length > 60) return 'Topologies are capped at 60 components.';
   if (topology.edges.length > 160) return 'Topologies are capped at 160 connections.';
   const ids = new Set<string>();
   for (const n of topology.nodes) {
-    if (!n.id || ids.has(n.id)) return 'Every component needs a unique id.';
+    if (!isRecord(n)) return 'Every component must be an object.';
+    if (typeof n.id !== 'string' || !n.id || n.id.length > 80 || ids.has(n.id)) return 'Every component needs a unique id.';
     ids.add(n.id);
-    if (!n.label?.trim() || n.label.length > 60) return 'Component names must be 1 to 60 characters.';
-    if (!(n.replicas >= 1 && n.replicas <= 50)) return `${n.label}: replicas must be between 1 and 50.`;
-    if (!(n.capacity > 0 && n.capacity <= 1_000_000)) return `${n.label}: capacity must be positive.`;
-    if (!(n.load >= 0 && n.load <= 1_000_000)) return `${n.label}: load cannot be negative.`;
-    if (!(n.criticality >= 1 && n.criticality <= 5)) return `${n.label}: criticality must be 1 to 5.`;
+    if (typeof n.label !== 'string' || !n.label.trim() || n.label.length > 60) return 'Component names must be 1 to 60 characters.';
+    if (typeof n.kind !== 'string' || !NODE_KINDS.has(n.kind)) return `${n.label}: unknown component kind.`;
+    if (!Number.isFinite(n.x) || !Number.isFinite(n.y)
+      || Math.abs(n.x as number) > 100_000 || Math.abs(n.y as number) > 100_000) {
+      return `${n.label}: position must be finite.`;
+    }
+    if (!Number.isInteger(n.replicas) || (n.replicas as number) < 1 || (n.replicas as number) > 50) return `${n.label}: replicas must be a whole number between 1 and 50.`;
+    if (!Number.isFinite(n.capacity) || (n.capacity as number) <= 0 || (n.capacity as number) > 1_000_000) return `${n.label}: capacity must be positive.`;
+    if (!Number.isFinite(n.load) || (n.load as number) < 0 || (n.load as number) > 1_000_000) return `${n.label}: load cannot be negative.`;
+    if (!Number.isInteger(n.criticality) || (n.criticality as number) < 1 || (n.criticality as number) > 5) return `${n.label}: criticality must be a whole number from 1 to 5.`;
   }
+  const edgeIds = new Set<string>();
+  const pairs = new Set<string>();
   for (const e of topology.edges) {
-    if (!ids.has(e.source) || !ids.has(e.target)) return 'A connection points at a component that does not exist.';
+    if (!isRecord(e)) return 'Every connection must be an object.';
+    if (typeof e.id !== 'string' || !e.id || e.id.length > 80 || edgeIds.has(e.id)) return 'Every connection needs a unique id.';
+    edgeIds.add(e.id);
+    if (typeof e.source !== 'string' || typeof e.target !== 'string'
+      || !ids.has(e.source) || !ids.has(e.target)) return 'A connection points at a component that does not exist.';
     if (e.source === e.target) return 'A component cannot depend on itself.';
+    if (typeof e.sync !== 'boolean') return 'A connection must say whether it is synchronous.';
+    if (e.label !== undefined && (typeof e.label !== 'string' || e.label.length > 60)) return 'Connection labels must be 60 characters or fewer.';
+    const pair = `${e.source}->${e.target}`;
+    if (pairs.has(pair)) return 'That dependency already exists.';
+    pairs.add(pair);
   }
   return null;
+}
+
+/**
+ * Strip a validated topology down to known fields before storage, so extra
+ * properties in a request body cannot bloat the database row or smuggle
+ * unexpected shapes back out through export.
+ */
+export function sanitizeTopology(topology: Topology): Topology {
+  return {
+    nodes: topology.nodes.map((n) => ({
+      id: n.id, label: n.label, kind: n.kind, x: n.x, y: n.y,
+      replicas: n.replicas, capacity: n.capacity, load: n.load, criticality: n.criticality,
+    })),
+    edges: topology.edges.map((e) => ({
+      id: e.id, source: e.source, target: e.target, sync: e.sync,
+      ...(e.label ? { label: e.label } : {}),
+    })),
+  };
 }

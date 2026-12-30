@@ -46,6 +46,7 @@ export function hashPassword(password: string): string {
 }
 
 export function verifyPassword(password: string, stored: string): boolean {
+  if (typeof stored !== 'string' || typeof password !== 'string') return false;
   const [, salt, hash] = stored.split(':');
   if (!salt || !hash) return false;
   const candidate = scryptSync(password, salt, 64);
@@ -53,10 +54,19 @@ export function verifyPassword(password: string, stored: string): boolean {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
-const tokenHash = (token: string) =>
-  createHash('sha256').update(`${process.env.SESSION_SECRET || 'faultline-dev-secret'}:${token}`).digest('hex');
+// A known fallback secret in production would let anyone forge a session
+// for a known user id (the demo account id is public). Outside production
+// the fixed dev secret keeps local restarts painless; in production with
+// no SESSION_SECRET set, fall back to a per-process random secret so
+// tokens stay unforgeable, at the cost of sessions not surviving across
+// instances until the env var is set.
+const fallbackSecret = process.env.NODE_ENV === 'production' || process.env.VERCEL
+  ? randomBytes(32).toString('hex')
+  : 'faultline-dev-secret';
+const sessionSecret = () => process.env.SESSION_SECRET || fallbackSecret;
 
-const sessionSecret = () => process.env.SESSION_SECRET || 'faultline-dev-secret';
+const tokenHash = (token: string) =>
+  createHash('sha256').update(`${sessionSecret()}:${token}`).digest('hex');
 
 /**
  * Sessions are signed, self-contained tokens (payload + HMAC), verified
@@ -124,7 +134,18 @@ export async function currentUser(): Promise<SessionUser | null> {
   const token = store.get('faultline_session')?.value;
   if (!token) return null;
   const signed = verifySession(token);
-  if (signed) return signed;
+  if (signed) {
+    // Logout deletes the session record, so a signed token whose record is
+    // gone has been revoked and must not keep working until expiry. If the
+    // database is unreachable, trust the signature rather than locking
+    // everyone out.
+    try {
+      const rows = await (await db()).query(
+        'SELECT token_hash FROM sessions WHERE token_hash = ? AND expires_at > ?',
+        [tokenHash(token), now()]);
+      return rows[0] ? signed : null;
+    } catch { return signed; }
+  }
   // Legacy opaque tokens: look the session up in the database.
   const rows = await (await db()).query(
     `SELECT u.id, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id
@@ -227,6 +248,11 @@ const buckets = new Map<string, { count: number; resetAt: number }>();
 /** Fixed-window limiter, per instance. Documented as such; a shared store is the scaling path. */
 export function rateLimit(key: string, limit: number, windowMs: number): boolean {
   const t = Date.now();
+  // Keys include attacker-controlled values (emails, IPs), so expired
+  // buckets must be swept or the map grows without bound.
+  if (buckets.size > 10_000) {
+    for (const [k, b] of buckets) if (b.resetAt <= t) buckets.delete(k);
+  }
   const bucket = buckets.get(key);
   if (!bucket || bucket.resetAt <= t) {
     buckets.set(key, { count: 1, resetAt: t + windowMs });

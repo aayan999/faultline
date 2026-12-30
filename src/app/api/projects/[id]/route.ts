@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { currentUser, deleteProject, getProject, updateProject } from '@/lib/server';
-import { validateTopology } from '@/lib/simulation';
+import { sanitizeTopology, validateTopology } from '@/lib/simulation';
 
 export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
@@ -19,15 +19,21 @@ export async function PUT(req: Request, { params }: Ctx) {
   const body = await req.json().catch(() => null);
   const patch: Record<string, unknown> = {};
   if (body?.name !== undefined) {
-    const name = String(body.name).trim();
+    if (typeof body.name !== 'string')
+      return NextResponse.json({ error: 'Project name must be text.' }, { status: 400 });
+    const name = body.name.trim();
     if (name.length < 2 || name.length > 80) return NextResponse.json({ error: 'Project name must be 2 to 80 characters.' }, { status: 400 });
     patch.name = name;
   }
-  if (body?.description !== undefined) patch.description = String(body.description).slice(0, 300);
+  if (body?.description !== undefined) {
+    if (typeof body.description !== 'string')
+      return NextResponse.json({ error: 'Description must be text.' }, { status: 400 });
+    patch.description = body.description.slice(0, 300);
+  }
   if (body?.topology !== undefined) {
     const problem = validateTopology(body.topology);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-    patch.topology = body.topology;
+    patch.topology = sanitizeTopology(body.topology);
   }
   const project = await updateProject(user.id, (await params).id, patch);
   if (!project) return NextResponse.json({ error: 'Project not found.' }, { status: 404 });

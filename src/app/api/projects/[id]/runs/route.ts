@@ -35,6 +35,8 @@ export async function POST(req: Request, { params }: Ctx) {
   };
   if (!project.topology.nodes.some((n) => n.id === input.originId))
     return NextResponse.json({ error: 'Choose a component where the failure starts.' }, { status: 400 });
+  if (!Number.isFinite(input.runs))
+    return NextResponse.json({ error: 'Runs must be a number.' }, { status: 400 });
   if (!(input.intensity > 0 && input.intensity <= 1))
     return NextResponse.json({ error: 'Intensity must be between 0 and 1.' }, { status: 400 });
   if (!(input.durationMinutes > 0 && input.durationMinutes <= 10080))

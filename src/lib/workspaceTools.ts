@@ -100,7 +100,8 @@ export function autoLayoutPositions(
 export function fuzzyScore(query: string, text: string): number | null {
   const q = query.trim().toLowerCase();
   if (!q) return 0;
-  const t = text.toLowerCase();
+  // Code points, not UTF-16 units, so emoji in names remain searchable.
+  const t = [...text.toLowerCase()];
   let score = 0;
   let ti = 0;
   let previousMatched = false;
