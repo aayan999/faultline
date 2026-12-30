@@ -75,6 +75,10 @@ export default function Workspace({ user }: { user: User }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [snap, setSnap] = useState(true);
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [past, setPast] = useState<Topology[]>([]);
   const [future, setFuture] = useState<Topology[]>([]);
@@ -108,6 +112,34 @@ export default function Workspace({ user }: { user: User }) {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 3600);
+  }, []);
+
+  // Rail collapse persists across visits; dock choice only for the session.
+  useEffect(() => {
+    try {
+      setLeftCollapsed(window.localStorage.getItem('faultline-left-collapsed') === '1');
+      setRightCollapsed(window.localStorage.getItem('faultline-right-collapsed') === '1');
+      setDockCollapsed(window.sessionStorage.getItem('faultline-dock-collapsed') === '1');
+    } catch { /* storage unavailable: defaults stand */ }
+  }, []);
+
+  const toggleLeft = useCallback(() => {
+    setLeftCollapsed((v) => {
+      try { window.localStorage.setItem('faultline-left-collapsed', v ? '0' : '1'); } catch { /* ignore */ }
+      return !v;
+    });
+  }, []);
+  const toggleRight = useCallback(() => {
+    setRightCollapsed((v) => {
+      try { window.localStorage.setItem('faultline-right-collapsed', v ? '0' : '1'); } catch { /* ignore */ }
+      return !v;
+    });
+  }, []);
+  const toggleDock = useCallback(() => {
+    setDockCollapsed((v) => {
+      try { window.sessionStorage.setItem('faultline-dock-collapsed', v ? '0' : '1'); } catch { /* ignore */ }
+      return !v;
+    });
   }, []);
 
   const loadHistory = useCallback(async (project: Project) => {
@@ -182,8 +214,15 @@ export default function Workspace({ user }: { user: User }) {
       if (typing || mod || e.altKey) return;
       if (e.key === 'Escape') {
         if (showShortcuts) setShowShortcuts(false);
+        else if (focusMode) setFocusMode(false);
         else if (connectFrom) setConnectFrom(null);
         else { setSelectedId(null); setSelectedEdgeId(null); }
+      } else if (e.key === '[') {
+        toggleLeft();
+      } else if (e.key === ']') {
+        toggleRight();
+      } else if (e.key.toLowerCase() === 'f') {
+        setFocusMode((v) => !v);
       } else if ((e.key === 'Delete' || e.key === 'Backspace')) {
         if (selectedEdge) { e.preventDefault(); deleteSelectedEdge(); }
         else if (selected) { e.preventDefault(); deleteSelected(); }
@@ -277,8 +316,8 @@ export default function Workspace({ user }: { user: User }) {
     const count = active.topology.nodes.filter((n) => n.kind === kind).length + 1;
     const node = {
       id: uid(), label: `${KIND_META[kind].label} ${count}`, kind,
-      x: 300 + (active.topology.nodes.length % 5) * 130,
-      y: 150 + (active.topology.nodes.length % 4) * 110,
+      x: 260 + (active.topology.nodes.length % 4) * 220,
+      y: 140 + (active.topology.nodes.length % 4) * 120,
       replicas: kind === 'database' ? 1 : 2, capacity: 800, load: 400, criticality: 3,
     };
     mutateTopology({ ...active.topology, nodes: [...active.topology.nodes, node] });
@@ -316,7 +355,7 @@ export default function Workspace({ user }: { user: User }) {
     if (!active || !selected) return;
     const copy = {
       ...selected, id: uid(), label: `${selected.label} copy`.slice(0, 60),
-      x: Math.min(1002, selected.x + 40), y: Math.min(598, selected.y + 40),
+      x: Math.min(998, selected.x + 40), y: Math.min(600, selected.y + 40),
     };
     mutateTopology({ ...active.topology, nodes: [...active.topology.nodes, copy] });
     setSelectedId(copy.id); setSelectedEdgeId(null);
@@ -433,6 +472,9 @@ export default function Workspace({ user }: { user: User }) {
         }),
       });
       setResult(data.run.result);
+      try {
+        if (window.sessionStorage.getItem('faultline-dock-collapsed') === null) setDockCollapsed(false);
+      } catch { setDockCollapsed(false); }
       setHistory((h) => [data.run, ...h]);
       setWave(0); setPlaying(true);
       showToast(`Cascade complete. Resilience ${data.run.result.resilienceScore}/100. Replay it wave by wave.`);
@@ -471,7 +513,7 @@ export default function Workspace({ user }: { user: User }) {
     : result.resilienceScore >= 50 ? '#c99327' : '#e8490f';
 
   return (
-    <div className="workspace">
+    <div className={`workspace ${focusMode ? 'focus-mode' : ''}`}>
       <header className="ws-header">
         <Wordmark />
         <div className="who">
@@ -485,10 +527,22 @@ export default function Workspace({ user }: { user: User }) {
         </div>
       </header>
 
-      <div className="ws-grid">
-        <aside className="ws-side" aria-label="Projects">
+      <div className={`ws-grid ${leftCollapsed ? 'left-collapsed' : ''} ${rightCollapsed ? 'right-collapsed' : ''}`}>
+        <aside className={`ws-side ${leftCollapsed ? 'collapsed' : ''}`} aria-label="Projects">
+          {leftCollapsed ? (
+            <>
+              <button className="rail-toggle" onClick={toggleLeft}
+                aria-label="Expand projects panel" title="Expand projects panel ([)">»</button>
+              <span className="rail-strip-label" aria-hidden="true">Systems</span>
+            </>
+          ) : (
+          <>
           <div className="side-head">
-            <h2>Surveyed systems</h2>
+            <div className="side-head-row">
+              <h2>Surveyed systems</h2>
+              <button className="rail-toggle" onClick={toggleLeft}
+                aria-label="Collapse projects panel" title="Collapse projects panel ([)">«</button>
+            </div>
             <input className="search-box" type="search" placeholder="Search projects…"
               value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search projects" />
           </div>
@@ -517,6 +571,8 @@ export default function Workspace({ user }: { user: User }) {
               </button>
             ))}
           </div>
+          </>
+          )}
         </aside>
 
         <main className="ws-main">
@@ -575,12 +631,22 @@ export default function Workspace({ user }: { user: User }) {
                   aria-pressed={snap} title="Snap dragged components to a 20px grid">Snap</button>
                 <button className="chip" onClick={() => setShowShortcuts(true)}
                   title="Keyboard shortcuts (?)" aria-label="Show keyboard shortcuts">?</button>
-                <span className="hint">drag to arrange · scroll to zoom · L to link · ? shortcuts</span>
+                <span className="toolbar-divider" aria-hidden="true" />
+                <button className={`chip ${focusMode ? 'on' : ''}`} onClick={() => setFocusMode((v) => !v)}
+                  aria-pressed={focusMode}
+                  title="Focus mode: diagram near full screen (F, Esc to exit)">
+                  {focusMode ? 'Exit focus' : 'Focus'}
+                </button>
+                <button className={`chip ${rightCollapsed ? 'on' : ''}`} onClick={toggleRight}
+                  aria-pressed={rightCollapsed}
+                  title="Toggle simulate panel (])">Panel</button>
+                <span className="hint">drag to arrange · scroll to zoom · F focus · ? shortcuts</span>
               </div>
 
               <div className="canvas-wrap">
                 <TopologyCanvas
                   topology={active.topology}
+                  fitKey={active.id}
                   selectedId={selectedId}
                   selectedEdgeId={selectedEdgeId}
                   connectFrom={connectFrom}
@@ -601,12 +667,20 @@ export default function Workspace({ user }: { user: User }) {
               </div>
 
               {result ? (
-                <section className="replay-dock" aria-label="Cascade replay">
+                <section className={`replay-dock ${dockCollapsed ? 'collapsed' : ''}`} aria-label="Cascade replay">
                   <div className="replay-head">
                     <div className="replay-title">
                       <h3>Cascade replay, {result.originLabel} fails</h3>
-                      <p>Median of {result.input.runs} runs. Scrub or press play.</p>
+                      {dockCollapsed
+                        ? <p className="dock-wave">WAVE {wave} / {result.maxWave}</p>
+                        : <p>Median of {result.input.runs} runs. Scrub or press play.</p>}
                     </div>
+                    <button className="rail-toggle dock-toggle" onClick={toggleDock}
+                      aria-expanded={!dockCollapsed}
+                      aria-label={dockCollapsed ? 'Expand cascade replay' : 'Collapse cascade replay'}
+                      title={dockCollapsed ? 'Expand replay' : 'Collapse replay for a bigger diagram'}>
+                      {dockCollapsed ? '▴' : '▾'}
+                    </button>
                     <div className="timeline-controls">
                       <button className="play-btn" aria-label={playing ? 'Pause replay' : 'Play replay'}
                         onClick={() => {
@@ -660,6 +734,8 @@ export default function Workspace({ user }: { user: User }) {
                 {t === 'simulate' ? 'Simulate' : t === 'inspect' ? 'Inspect' : 'History'}
               </button>
             ))}
+            <button className="rail-toggle panel-hide" onClick={toggleRight}
+              aria-label="Hide simulate panel" title="Hide panel (])">»</button>
           </div>
 
           {tab === 'simulate' && active && (
@@ -1010,7 +1086,7 @@ export default function Workspace({ user }: { user: User }) {
         </span>
         <span className="status-optional">{warnings.length === 0 ? 'Topology checks pass' : `${warnings.length} topology check${warnings.length === 1 ? '' : 's'}`}</span>
         <span className="status-optional">Seed 42</span>
-        <span className="status-hint">L link · Del delete · Ctrl+Z undo · ? shortcuts</span>
+        <span className="status-hint">F focus · [ ] rails · L link · Ctrl+Z undo · ? shortcuts</span>
       </footer>
 
       {showShortcuts && (
@@ -1027,10 +1103,12 @@ export default function Workspace({ user }: { user: User }) {
               <div><dt><kbd>Del</kbd></dt><dd>Delete selected component or dependency</dd></div>
               <div><dt><kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Undo topology edit</dd></div>
               <div><dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></dt><dd>Redo topology edit</dd></div>
-              <div><dt><kbd>Esc</kbd></dt><dd>Cancel link mode or clear selection</dd></div>
+              <div><dt><kbd>F</kbd></dt><dd>Focus mode: diagram near full screen</dd></div>
+              <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Collapse or expand the left and right panels</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Exit focus mode, cancel link mode or clear selection</dd></div>
               <div><dt><kbd>?</kbd></dt><dd>Toggle this panel</dd></div>
               <div><dt>Scroll</dt><dd>Zoom canvas toward the cursor</dd></div>
-              <div><dt>Drag canvas</dt><dd>Pan. Double-click empty canvas to fit.</dd></div>
+              <div><dt>Drag canvas</dt><dd>Pan. Double-click empty canvas to fit the diagram.</dd></div>
               <div><dt>Hover node</dt><dd>Highlight its dependents and dependencies</dd></div>
             </dl>
           </div>

@@ -1,15 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeKind, NodeState, Topology } from '@/lib/types';
 import { headroom } from '@/lib/simulation';
 
 export const VIEW_W = 1100;
 export const VIEW_H = 640;
-const NODE_W = 188;
-const NODE_H = 74;
-const VB_X = -8;
-const VB_W = VIEW_W + 16;
+const NODE_W = 204;
+const NODE_H = 80;
 
 function KindGlyph({ kind, x, y, color }: { kind: NodeKind; x: number; y: number; color: string }) {
   const s = { fill: 'none', style: { stroke: color }, strokeWidth: 1.8 } as const;
@@ -37,6 +35,8 @@ function KindGlyph({ kind, x, y, color }: { kind: NodeKind; x: number; y: number
 
 interface Props {
   topology: Topology;
+  /** Changes when a different project opens: refit the view to its content. */
+  fitKey: string;
   selectedId: string | null;
   selectedEdgeId: string | null;
   connectFrom: string | null;
@@ -51,13 +51,23 @@ interface Props {
 
 interface View { k: number; x: number; y: number }
 const FIT: View = { k: 1, x: 0, y: 0 };
+const FIT_MIN = 0.4;
+const FIT_MAX = 1.6;
 
 export default function TopologyCanvas({
-  topology, selectedId, selectedEdgeId, connectFrom, snap, states,
+  topology, fitKey, selectedId, selectedEdgeId, connectFrom, snap, states,
   onSelect, onSelectEdge, onActivate, onMove, onDragStart,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [view, setView] = useState<View>(FIT);
+  // True while the view is the automatic fit: canvas resizes (rails, focus
+  // mode, dock) then refit so the diagram grows with the space. Any manual
+  // zoom or pan turns it off until Fit is pressed again.
+  const fittedRef = useRef(true);
+  const nodesRef = useRef(topology.nodes);
+  nodesRef.current = topology.nodes;
   const [hoverId, setHoverId] = useState<string | null>(null);
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean; sx: number; sy: number } | null>(null);
   const pan = useRef<{ sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
@@ -75,30 +85,82 @@ export default function TopologyCanvas({
     return set;
   }, [focusId, topology.edges]);
 
-  /** Client pixels to viewBox coordinates, accounting for meet letterboxing. */
-  function toViewBox(clientX: number, clientY: number) {
+  /**
+   * The SVG viewBox matches the stage pixel size, so view.k is the true
+   * on-screen scale (pixels per world unit) and the readout is honest.
+   * World point p renders at view.x + k * p.x pixels from the stage edge.
+   */
+  function toWorld(clientX: number, clientY: number) {
     const rect = svgRef.current!.getBoundingClientRect();
-    const scale = Math.min(rect.width / VB_W, rect.height / VIEW_H);
-    const ox = (rect.width - VB_W * scale) / 2;
-    const oy = (rect.height - VIEW_H * scale) / 2;
     return {
-      x: VB_X + (clientX - rect.left - ox) / scale,
-      y: (clientY - rect.top - oy) / scale,
-      scale,
+      x: (clientX - rect.left - view.x) / view.k,
+      y: (clientY - rect.top - view.y) / view.k,
     };
   }
-  function toWorld(clientX: number, clientY: number) {
-    const p = toViewBox(clientX, clientY);
-    return { x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k, scale: p.scale };
-  }
+
+  /** Frame the node bounding box inside the stage, capped so small
+      topologies stay sane and floored so huge ones stay legible. */
+  const fitToContent = useCallback(() => {
+    const { w, h } = size;
+    if (w < 40 || h < 40) return;
+    const nodes = nodesRef.current;
+    let minX = 0; let minY = 0; let maxX = VIEW_W; let maxY = VIEW_H;
+    if (nodes.length > 0) {
+      minX = Math.min(...nodes.map((n) => n.x)) - NODE_W / 2;
+      maxX = Math.max(...nodes.map((n) => n.x)) + NODE_W / 2;
+      minY = Math.min(...nodes.map((n) => n.y)) - NODE_H / 2;
+      maxY = Math.max(...nodes.map((n) => n.y)) + NODE_H / 2;
+    }
+    // About 60px of breathing room on a large canvas, less on a small one
+    // so the padding never shrinks the diagram below the old letterbox fit.
+    const padX = Math.min(60, Math.max(16, w * 0.045));
+    const padY = Math.min(60, Math.max(16, h * 0.07));
+    const k = Math.min(FIT_MAX, Math.max(FIT_MIN,
+      Math.min((w - padX * 2) / Math.max(1, maxX - minX), (h - padY * 2) / Math.max(1, maxY - minY))));
+    fittedRef.current = true;
+    setView({
+      k,
+      x: (w - k * (minX + maxX)) / 2,
+      y: (h - k * (minY + maxY)) / 2,
+    });
+  }, [size]);
+
+  // Measure the stage; refit on resize only while in automatic-fit mode.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const r = entries[0].contentRect;
+      setSize((prev) => (Math.abs(prev.w - r.width) < 1 && Math.abs(prev.h - r.height) < 1
+        ? prev : { w: r.width, h: r.height }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Fit on first measure, on project switch, and on resize while fitted.
+  const lastFitKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (size.w < 40) return;
+    if (lastFitKey.current !== fitKey) {
+      lastFitKey.current = fitKey;
+      fittedRef.current = true;
+      fitToContent();
+    } else if (fittedRef.current) {
+      fitToContent();
+    }
+  }, [size, fitKey, fitToContent]);
 
   function zoomAt(clientX: number, clientY: number, factor: number) {
-    const p = toViewBox(clientX, clientY);
+    const rect = svgRef.current!.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    fittedRef.current = false;
     setView((v) => {
       const k = Math.min(2.5, Math.max(0.35, v.k * factor));
-      const wx = (p.x - v.x) / v.k;
-      const wy = (p.y - v.y) / v.k;
-      return { k, x: p.x - wx * k, y: p.y - wy * k };
+      const wx = (px - v.x) / v.k;
+      const wy = (py - v.y) / v.k;
+      return { k, x: px - wx * k, y: py - wy * k };
     });
   }
   function zoomCenter(factor: number) {
@@ -122,9 +184,9 @@ export default function TopologyCanvas({
   }, []);
 
   return (
-    <div className="canvas-stage">
+    <div className="canvas-stage" ref={stageRef}>
       <svg ref={svgRef} className={`topo-svg ${pan.current ? 'panning' : ''}`}
-        viewBox={`${VB_X} 0 ${VB_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid meet"
+        viewBox={`0 0 ${Math.max(1, size.w)} ${Math.max(1, size.h)}`} preserveAspectRatio="none"
         role="application"
         aria-label="Topology editor canvas. Select a component to edit it, drag to rearrange, scroll to zoom, drag empty space to pan."
         onPointerMove={(e) => {
@@ -132,9 +194,8 @@ export default function TopologyCanvas({
             const dx = e.clientX - pan.current.sx;
             const dy = e.clientY - pan.current.sy;
             if (Math.abs(dx) + Math.abs(dy) > 4) pan.current.moved = true;
-            const rect = svgRef.current!.getBoundingClientRect();
-            const scale = Math.min(rect.width / VB_W, rect.height / VIEW_H);
-            setView((v) => ({ ...v, x: pan.current!.vx + dx / scale, y: pan.current!.vy + dy / scale }));
+            if (pan.current.moved) fittedRef.current = false;
+            setView((v) => ({ ...v, x: pan.current!.vx + dx, y: pan.current!.vy + dy }));
             return;
           }
           if (!drag.current) return;
@@ -144,8 +205,8 @@ export default function TopologyCanvas({
           }
           if (!drag.current.moved) return;
           const p = toWorld(e.clientX, e.clientY);
-          let x = Math.min(VIEW_W - 98, Math.max(98, p.x - drag.current.dx));
-          let y = Math.min(VIEW_H - 42, Math.max(42, p.y - drag.current.dy));
+          let x = Math.min(VIEW_W - NODE_W / 2, Math.max(NODE_W / 2, p.x - drag.current.dx));
+          let y = Math.min(VIEW_H - NODE_H / 2, Math.max(NODE_H / 2, p.y - drag.current.dy));
           if (snap) { x = Math.round(x / 20) * 20; y = Math.round(y / 20) * 20; }
           onMove(drag.current.id, Math.round(x), Math.round(y));
         }}
@@ -157,7 +218,7 @@ export default function TopologyCanvas({
         }}
         onPointerLeave={() => { setHoverId(null); }}
         onDoubleClick={(e) => {
-          if ((e.target as Element).classList?.contains('canvas-bg')) setView(FIT);
+          if ((e.target as Element).classList?.contains('canvas-bg')) fitToContent();
         }}>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -171,7 +232,7 @@ export default function TopologyCanvas({
           </marker>
         </defs>
 
-        <rect className="canvas-bg" x={VB_X - 400} y={-400} width={VB_W + 800} height={VIEW_H + 800}
+        <rect className="canvas-bg" x={-2000} y={-2000} width={VIEW_W + 4000} height={VIEW_H + 4000}
           fill="transparent"
           onPointerDown={(e) => {
             pan.current = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
@@ -236,7 +297,7 @@ export default function TopologyCanvas({
               : state === 'down' ? 'var(--signal)' : state === 'degraded' ? 'var(--ochre)' : 'var(--node-stroke)';
             const strip = state === 'down' ? 'var(--signal)' : state === 'degraded' ? 'var(--ochre)' : 'var(--ws-ok)';
             const glyph = state === 'down' ? 'var(--glyph-down)' : state === 'degraded' ? 'var(--glyph-degraded)' : 'var(--glyph)';
-            const label = node.label.length > 20 ? `${node.label.slice(0, 19)}…` : node.label;
+            const label = node.label.length > 21 ? `${node.label.slice(0, 20)}…` : node.label;
             const dimmed = neighbors !== null && !neighbors.has(node.id);
             return (
               <g key={node.id} className="topo-node" transform={`translate(${node.x - NODE_W / 2}, ${node.y - NODE_H / 2})`}
@@ -261,17 +322,17 @@ export default function TopologyCanvas({
                 <rect className="body" width={NODE_W} height={NODE_H} rx="8"
                   style={{ fill, stroke }} strokeWidth={selected || connecting ? 2 : 1.2} />
                 <rect x="0" y="9" width="3" height={NODE_H - 18} rx="1.5" style={{ fill: strip }} />
-                <KindGlyph kind={node.kind} x={23} y={19} color={glyph} />
-                <text className="node-kind" x={38} y={23}>{node.kind}{connecting ? ' · LINK FROM' : ''}</text>
-                <text className="node-crit" x={NODE_W - 12} y={23} textAnchor="end">C{node.criticality}</text>
-                <text className="node-label" x={14} y={47}>{label}</text>
-                <text className="node-meta" x={14} y={66}>
+                <KindGlyph kind={node.kind} x={24} y={20} color={glyph} />
+                <text className="node-kind" x={40} y={24}>{node.kind}{connecting ? ' · LINK FROM' : ''}</text>
+                <text className="node-crit" x={NODE_W - 12} y={24} textAnchor="end">C{node.criticality}</text>
+                <text className="node-label" x={14} y={51}>{label}</text>
+                <text className="node-meta" x={14} y={71}>
                   ×{node.replicas} · {node.load}/{node.capacity * node.replicas}
                 </text>
-                <rect x={118} y={60} width="30" height="4" style={{ fill: 'var(--ws-bg)' }} />
-                <rect x={118} y={60} width={Math.max(2, 30 * Math.max(0, Math.min(1, spare)))} height="4"
+                <rect x={132} y={65} width="34" height="4" style={{ fill: 'var(--ws-bg)' }} />
+                <rect x={132} y={65} width={Math.max(2, 34 * Math.max(0, Math.min(1, spare)))} height="4"
                   style={{ fill: spare < 0.2 ? 'var(--signal)' : spare < 0.45 ? 'var(--ochre)' : 'var(--ws-ok)' }} />
-                <text className="node-meta" x={152} y={66}>{sparePct}%</text>
+                <text className="node-meta" x={170} y={71}>{sparePct}%</text>
               </g>
             );
           })}
@@ -291,8 +352,8 @@ export default function TopologyCanvas({
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomCenter(1 / 1.25)}>−</button>
         <span className="zoom-pct" aria-live="polite">{Math.round(view.k * 100)}%</span>
         <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomCenter(1.25)}>+</button>
-        <button type="button" className="zoom-fit" aria-label="Fit topology to canvas" title="Fit to canvas (double-click empty canvas)"
-          onClick={() => setView(FIT)}>Fit</button>
+        <button type="button" className="zoom-fit" aria-label="Fit topology to canvas" title="Fit diagram to canvas (double-click empty canvas)"
+          onClick={fitToContent}>Fit</button>
       </div>
     </div>
   );

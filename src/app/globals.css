@@ -753,3 +753,66 @@ section[id] { scroll-margin-top: 84px; }
   .replay-dock .event-list { max-height: 190px; }
   .canvas-legend { display: none; }
 }
+
+/* ---------- bigger diagram: fit, collapsible rails, focus mode ---------- */
+.ws-main { padding: 12px 16px 10px; }
+.ws-title h1 { font-size: 20px; }
+.ws-title p { margin-top: 2px; }
+.toolbar { margin-top: 8px; padding: 4px; }
+.chip { padding: 6px 9px; }
+.canvas-wrap { margin-top: 0; min-height: 200px; }
+.replay-dock { margin-top: 10px; }
+.replay-hint { margin-top: 10px; }
+.node-label { font-size: 16px; }
+
+.ws-grid.left-collapsed { grid-template-columns: 44px minmax(0,1fr) 360px; }
+.ws-grid.right-collapsed { grid-template-columns: 248px minmax(0,1fr); }
+.ws-grid.left-collapsed.right-collapsed { grid-template-columns: 44px minmax(0,1fr); }
+.ws-grid.right-collapsed .ws-panel { display: none; }
+
+.side-head-row { display: flex; align-items: flex-start; justify-content: space-between; padding-right: 10px; }
+.side-head-row h2 { margin-bottom: 8px; }
+.rail-toggle { flex: none; width: 26px; height: 26px; display: grid; place-items: center;
+  background: transparent; border: 1px solid var(--ws-line-strong); border-radius: 6px;
+  color: var(--ws-muted); font-size: 14px; line-height: 1; transition: background .15s, color .15s; }
+.rail-toggle:hover { background: var(--ws-raised-2); color: var(--ws-text); }
+.ws-side.collapsed { padding: 10px 0; display: flex; flex-direction: column; align-items: center;
+  gap: 14px; overflow: hidden; }
+.rail-strip-label { writing-mode: vertical-rl; font-family: var(--mono); font-size: 10px;
+  letter-spacing: .22em; text-transform: uppercase; color: var(--ws-muted); }
+.tabs .panel-hide { margin-left: auto; align-self: center; }
+
+/* Focus mode: header, toolbar, canvas, status bar. Nothing else. */
+.workspace.focus-mode .ws-grid { grid-template-columns: minmax(0,1fr); }
+.workspace.focus-mode .ws-side,
+.workspace.focus-mode .ws-panel,
+.workspace.focus-mode .ws-title,
+.workspace.focus-mode .replay-dock,
+.workspace.focus-mode .replay-hint { display: none; }
+.workspace.focus-mode .ws-main { padding: 10px 14px; }
+.workspace.focus-mode .toolbar { margin-top: 0; }
+.workspace.focus-mode .toast { bottom: 44px; }
+
+/* Collapsible replay dock */
+.replay-dock.collapsed { height: 36px; padding: 0 16px; justify-content: center; }
+.replay-dock.collapsed .timeline-controls,
+.replay-dock.collapsed .event-list { display: none; }
+.replay-dock .dock-toggle { order: 3; }
+.replay-dock .replay-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
+.replay-dock .replay-title h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.replay-dock .dock-wave { font-family: var(--mono); font-size: 11px; letter-spacing: .1em;
+  color: var(--ws-muted); white-space: nowrap; margin-top: 0; }
+
+@media (max-width: 1180px) {
+  .ws-grid.left-collapsed { grid-template-columns: 44px minmax(0,1fr) 320px; }
+  .ws-grid.right-collapsed { grid-template-columns: 220px minmax(0,1fr); }
+  .ws-grid.left-collapsed.right-collapsed { grid-template-columns: 44px minmax(0,1fr); }
+}
+@media (max-width: 940px) {
+  .ws-grid, .ws-grid.left-collapsed, .ws-grid.right-collapsed,
+  .ws-grid.left-collapsed.right-collapsed { grid-template-columns: 1fr; }
+  .ws-side.collapsed { flex-direction: row; padding: 8px 12px; }
+  .rail-strip-label { writing-mode: horizontal-tb; }
+  .workspace.focus-mode .canvas-wrap { height: calc(100dvh - 200px); min-height: 420px; }
+  .replay-dock.collapsed { height: 36px; }
+}
