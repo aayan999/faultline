@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import TopologyCanvas from './TopologyCanvas';
 import { Wordmark } from './Logo';
+import ThemeToggle from './ThemeToggle';
 import { TEMPLATES } from '@/lib/templates';
 import { KIND_META, type NodeKind, type NodeState, type Project, type SavedRun, type SimulationResult, type Topology } from '@/lib/types';
 
@@ -235,7 +236,7 @@ export default function Workspace({ user }: { user: User }) {
   }
 
   const filtered = projects.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
-  const scoreColor = !result ? '#9a978c' : result.resilienceScore >= 75 ? '#6fae82'
+  const scoreColor = !result ? 'var(--ws-muted)' : result.resilienceScore >= 75 ? 'var(--ws-ok)'
     : result.resilienceScore >= 50 ? '#c99327' : '#e8490f';
 
   return (
@@ -245,6 +246,7 @@ export default function Workspace({ user }: { user: User }) {
         <div className="who">
           <span className="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
           <span className="who-meta"><strong>{user.name}</strong><span>{user.email}</span></span>
+          <ThemeToggle />
           <button className="btn ghost small" onClick={async () => {
             await fetch('/api/auth/logout', { method: 'POST' });
             router.push('/'); router.refresh();
@@ -436,11 +438,11 @@ export default function Workspace({ user }: { user: User }) {
                     <div className="score-row">
                       <div className="score-dial">
                         <svg width="112" height="112" viewBox="0 0 118 118">
-                          <circle cx="59" cy="59" r="50" fill="none" stroke="#26262c" strokeWidth="9" />
-                          <circle cx="59" cy="59" r="50" fill="none" stroke={scoreColor} strokeWidth="9"
+                          <circle cx="59" cy="59" r="50" fill="none" style={{ stroke: 'var(--ws-line)' }} strokeWidth="9" />
+                          <circle cx="59" cy="59" r="50" fill="none" strokeWidth="9"
                             strokeLinecap="round" strokeDasharray={`${(result.resilienceScore / 100) * 314} 314`}
                             transform="rotate(-90 59 59)"
-                            style={{ transition: 'stroke-dasharray 1.1s cubic-bezier(.22,1,.36,1)' }} />
+                            style={{ stroke: scoreColor, transition: 'stroke-dasharray 1.1s cubic-bezier(.22,1,.36,1)' }} />
                         </svg>
                         <div className="value"><span><b>{result.resilienceScore}</b><span>Resilience</span></span></div>
                       </div>
@@ -553,7 +555,7 @@ export default function Workspace({ user }: { user: User }) {
                   </div>
                 </div>
                 <p>
-                  Headroom: <strong style={{ color: '#ece9e2' }}>
+                  Headroom: <strong style={{ color: 'var(--ws-text)' }}>
                     {Math.round((1 - selected.load / Math.max(1, selected.capacity * selected.replicas)) * 100)}%
                   </strong> spare capacity at baseline.
                 </p>
@@ -574,7 +576,7 @@ export default function Workspace({ user }: { user: User }) {
                           <strong>{other?.label}</strong>
                         </span>
                         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span style={{ fontSize: 12, color: '#9a978c' }}>{edge.sync ? 'sync' : 'async'}</span>
+                          <span style={{ fontSize: 12, color: 'var(--ws-muted)' }}>{edge.sync ? 'sync' : 'async'}</span>
                           <button className={`switch ${edge.sync ? 'on' : ''}`} role="switch"
                             aria-checked={edge.sync} aria-label={`Synchronous connection with ${other?.label}`}
                             onClick={() => mutateTopology({
@@ -592,7 +594,7 @@ export default function Workspace({ user }: { user: User }) {
                     );
                   })}
                 <div style={{ height: 18 }} />
-                <button className="btn ghost small" style={{ color: '#ff9a82', borderColor: 'var(--danger)' }}
+                <button className="btn ghost small" style={{ color: 'var(--ws-danger-text)', borderColor: 'var(--danger)' }}
                   onClick={deleteSelected}>Remove component</button>
               </section>
             ) : (

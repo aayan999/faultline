@@ -2,6 +2,7 @@ import Link from 'next/link';
 import DemoCascade from '@/components/DemoCascade';
 import Reveal from '@/components/Reveal';
 import { Wordmark } from '@/components/Logo';
+import ThemeToggle from '@/components/ThemeToggle';
 import { TEMPLATES } from '@/lib/templates';
 
 const MARQUEE = ['Cascade simulation', 'Blast radius', 'Monte Carlo', 'Single points of failure',
@@ -42,6 +43,7 @@ export default function LandingPage() {
           <a href="#templates">Templates</a>
         </nav>
         <div className="actions">
+          <ThemeToggle />
           <Link className="btn ghost small" href="/login">Sign in</Link>
           <Link className="btn signal small" href="/register">Break something</Link>
         </div>

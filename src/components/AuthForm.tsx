@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Wordmark } from './Logo';
+import ThemeToggle from './ThemeToggle';
 
 export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [name, setName] = useState('');
@@ -29,7 +30,10 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   return (
     <div className="auth-shell">
       <aside className="auth-aside">
-        <Link href="/" aria-label="Faultline home"><Wordmark /></Link>
+        <div className="auth-aside-top">
+          <Link href="/" aria-label="Faultline home"><Wordmark /></Link>
+          <ThemeToggle />
+        </div>
         <div>
           <h2>Every system has a <em>fault line.</em></h2>
           <p>

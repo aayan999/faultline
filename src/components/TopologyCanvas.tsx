@@ -10,9 +10,9 @@ const NODE_W = 188;
 const NODE_H = 74;
 
 function KindGlyph({ kind, x, y, color }: { kind: NodeKind; x: number; y: number; color: string }) {
-  const s = { fill: 'none', stroke: color, strokeWidth: 1.8 } as const;
+  const s = { fill: 'none', style: { stroke: color }, strokeWidth: 1.8 } as const;
   switch (kind) {
-    case 'client': return <g transform={`translate(${x},${y})`}><circle r="7" {...s} /><circle r="2.4" fill={color} /></g>;
+    case 'client': return <g transform={`translate(${x},${y})`}><circle r="7" {...s} /><circle r="2.4" style={{ fill: color }} /></g>;
     case 'gateway': return <path d={`M ${x} ${y - 9} L ${x + 9} ${y} L ${x} ${y + 9} L ${x - 9} ${y} Z`} {...s} />;
     case 'database': return (
       <g transform={`translate(${x},${y})`}>
@@ -21,10 +21,10 @@ function KindGlyph({ kind, x, y, color }: { kind: NodeKind; x: number; y: number
       </g>);
     case 'cache': return (
       <g transform={`translate(${x},${y})`}>
-        <path d="M 2 -10 L -6 1 H 0 L -2 10 L 7 -2 H 1 Z" fill={color} />
+        <path d="M 2 -10 L -6 1 H 0 L -2 10 L 7 -2 H 1 Z" style={{ fill: color }} />
       </g>);
     case 'queue': return (
-      <g transform={`translate(${x},${y})`} stroke={color} strokeWidth="2.2" strokeLinecap="round">
+      <g transform={`translate(${x},${y})`} style={{ stroke: color }} strokeWidth="2.2" strokeLinecap="round">
         <line x1="-8" y1="-6" x2="8" y2="-6" /><line x1="-8" y1="0" x2="4" y2="0" /><line x1="-8" y1="6" x2="8" y2="6" />
       </g>);
     case 'external': return (
@@ -74,7 +74,7 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
       }}>
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#6a6a74" />
+          <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--ws-edge-arrow)' }} />
         </marker>
         <marker id="arrow-hurt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 z" fill="#e8490f" />
@@ -88,10 +88,10 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
         <text className="axis-label" x={12} y={VIEW_H - 12}>0,{VIEW_H}</text>
         <text className="axis-label" x={VIEW_W - 12} y={VIEW_H - 12} textAnchor="end">{VIEW_W},{VIEW_H}</text>
         {Array.from({ length: 10 }).map((_, i) => (
-          <line key={`tx${i}`} x1={(i + 1) * 100} y1={0} x2={(i + 1) * 100} y2={7} stroke="#33333b" strokeWidth="1" />
+          <line key={`tx${i}`} x1={(i + 1) * 100} y1={0} x2={(i + 1) * 100} y2={7} style={{ stroke: 'var(--ws-line-strong)' }} strokeWidth="1" />
         ))}
         {Array.from({ length: 5 }).map((_, i) => (
-          <line key={`ty${i}`} x1={0} y1={(i + 1) * 100} x2={7} y2={(i + 1) * 100} stroke="#33333b" strokeWidth="1" />
+          <line key={`ty${i}`} x1={0} y1={(i + 1) * 100} x2={7} y2={(i + 1) * 100} style={{ stroke: 'var(--ws-line-strong)' }} strokeWidth="1" />
         ))}
         <text className="axis-label" x={VIEW_W / 2} y={20} textAnchor="middle">DEPENDENCY SURVEY · GRID 100</text>
       </g>
@@ -111,7 +111,7 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
               opacity={edge.sync ? 1 : 0.55} />
             {Math.abs(x2 - x1) > 110 && (
               <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 7} textAnchor="middle"
-                fontSize="9" letterSpacing="2" fill="#9a978c" fontFamily="var(--mono)">{edge.sync ? 'SYNC' : 'ASYNC'}</text>
+                fontSize="9" letterSpacing="2" style={{ fill: 'var(--ws-muted)' }} fontFamily="var(--mono)">{edge.sync ? 'SYNC' : 'ASYNC'}</text>
             )}
           </g>
         );
@@ -123,11 +123,11 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
         const connecting = node.id === connectFrom;
         const spare = headroom(node);
         const sparePct = Math.round(Math.max(0, Math.min(1, spare)) * 100);
-        const fill = state === 'down' ? '#2a1712' : state === 'degraded' ? '#2a2214' : '#1c1c21';
-        const stroke = connecting ? '#c99327' : selected ? '#ece9e2'
-          : state === 'down' ? '#e8490f' : state === 'degraded' ? '#c99327' : '#33333b';
-        const strip = state === 'down' ? '#e8490f' : state === 'degraded' ? '#c99327' : '#6fae82';
-        const glyph = state === 'down' ? '#ff8a6b' : state === 'degraded' ? '#e3b959' : '#9a978c';
+        const fill = state === 'down' ? 'var(--node-down-fill)' : state === 'degraded' ? 'var(--node-degraded-fill)' : 'var(--node-fill)';
+        const stroke = connecting ? 'var(--ochre)' : selected ? 'var(--node-selected)'
+          : state === 'down' ? 'var(--signal)' : state === 'degraded' ? 'var(--ochre)' : 'var(--node-stroke)';
+        const strip = state === 'down' ? 'var(--signal)' : state === 'degraded' ? 'var(--ochre)' : 'var(--ws-ok)';
+        const glyph = state === 'down' ? 'var(--glyph-down)' : state === 'degraded' ? 'var(--glyph-degraded)' : 'var(--glyph)';
         const label = node.label.length > 20 ? `${node.label.slice(0, 19)}…` : node.label;
         return (
           <g key={node.id} className="topo-node" transform={`translate(${node.x - NODE_W / 2}, ${node.y - NODE_H / 2})`}
@@ -146,9 +146,9 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
                 <animate attributeName="opacity" values="0.65;0.12;0.65" dur="1.8s" repeatCount="indefinite" />
               </rect>
             )}
-            <rect className="body" width={NODE_W} height={NODE_H} rx="8" fill={fill}
-              stroke={stroke} strokeWidth={selected || connecting ? 2 : 1.2} />
-            <rect x="0" y="9" width="3" height={NODE_H - 18} rx="1.5" fill={strip} />
+            <rect className="body" width={NODE_W} height={NODE_H} rx="8"
+              style={{ fill, stroke }} strokeWidth={selected || connecting ? 2 : 1.2} />
+            <rect x="0" y="9" width="3" height={NODE_H - 18} rx="1.5" style={{ fill: strip }} />
             <KindGlyph kind={node.kind} x={23} y={19} color={glyph} />
             <text className="node-kind" x={38} y={23}>{node.kind}{connecting ? ' · LINK FROM' : ''}</text>
             <text className="node-crit" x={NODE_W - 12} y={23} textAnchor="end">C{node.criticality}</text>
@@ -156,9 +156,9 @@ export default function TopologyCanvas({ topology, selectedId, connectFrom, stat
             <text className="node-meta" x={14} y={66}>
               ×{node.replicas} · {node.load}/{node.capacity * node.replicas}
             </text>
-            <rect x={118} y={60} width="30" height="4" fill="#101012" />
+            <rect x={118} y={60} width="30" height="4" style={{ fill: 'var(--ws-bg)' }} />
             <rect x={112} y={60} width={Math.max(2, 30 * Math.max(0, Math.min(1, spare)))} height="4"
-              fill={spare < 0.2 ? '#e8490f' : spare < 0.45 ? '#c99327' : '#6fae82'} />
+              style={{ fill: spare < 0.2 ? 'var(--signal)' : spare < 0.45 ? 'var(--ochre)' : 'var(--ws-ok)' }} />
             <text className="node-meta" x={152} y={66}>{sparePct}%</text>
           </g>
         );
