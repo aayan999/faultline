@@ -68,6 +68,19 @@ export default function ErrorPage({
             Home
           </a>
         </div>
+        {error.message ? (
+          <p
+            style={{
+              fontFamily: 'var(--font-mono, monospace)',
+              fontSize: '0.8rem',
+              marginTop: '1.5rem',
+              opacity: 0.75,
+              wordBreak: 'break-word',
+            }}
+          >
+            {error.message}
+          </p>
+        ) : null}
         {error.digest ? (
           <p
             style={{
