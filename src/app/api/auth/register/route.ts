@@ -6,7 +6,7 @@ import { createProject } from '@/lib/server';
 
 export async function POST(req: Request) {
   const rejected = crossOriginRejection(req); if (rejected) return rejected;
-  if (!rateLimit(`register:${req.headers.get('x-forwarded-for') ?? 'local'}`, 10, 60_000))
+  if (!(await rateLimit(`register:${req.headers.get('x-forwarded-for') ?? 'local'}`, 10, 60_000)))
     return NextResponse.json({ error: 'Too many attempts. Wait a minute.' }, { status: 429 });
   const body = await req.json().catch(() => null);
   const name = String(body?.name ?? '').trim();

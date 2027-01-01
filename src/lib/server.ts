@@ -327,26 +327,7 @@ export async function listRuns(userId: string, projectId: string, limit = 20): P
   }));
 }
 
-/* ---------------- rate limiting ---------------- */
-
-const buckets = new Map<string, { count: number; resetAt: number }>();
-
-/** Fixed-window limiter, per instance. Documented as such; a shared store is the scaling path. */
-export function rateLimit(key: string, limit: number, windowMs: number): boolean {
-  const t = Date.now();
-  // Keys include attacker-controlled values (emails, IPs), so expired
-  // buckets must be swept or the map grows without bound.
-  if (buckets.size > 10_000) {
-    for (const [k, b] of buckets) if (b.resetAt <= t) buckets.delete(k);
-  }
-  const bucket = buckets.get(key);
-  if (!bucket || bucket.resetAt <= t) {
-    buckets.set(key, { count: 1, resetAt: t + windowMs });
-    return true;
-  }
-  bucket.count += 1;
-  return bucket.count <= limit;
-}
+export { rateLimit } from './ratelimit';
 
 /* ---------------- demo seed ---------------- */
 

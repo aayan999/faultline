@@ -20,17 +20,17 @@ describe('password hashing', () => {
 });
 
 describe('rate limiter', () => {
-  it('allows up to the limit, then blocks within the window', () => {
+  it('allows up to the limit, then blocks within the window', async () => {
     const key = `test-${Math.random()}`;
-    expect(rateLimit(key, 3, 60_000)).toBe(true);
-    expect(rateLimit(key, 3, 60_000)).toBe(true);
-    expect(rateLimit(key, 3, 60_000)).toBe(true);
-    expect(rateLimit(key, 3, 60_000)).toBe(false);
+    expect(await rateLimit(key, 3, 60_000)).toBe(true);
+    expect(await rateLimit(key, 3, 60_000)).toBe(true);
+    expect(await rateLimit(key, 3, 60_000)).toBe(true);
+    expect(await rateLimit(key, 3, 60_000)).toBe(false);
   });
-  it('tracks keys independently', () => {
+  it('tracks keys independently', async () => {
     const a = `a-${Math.random()}`; const b = `b-${Math.random()}`;
-    rateLimit(a, 1, 60_000);
-    expect(rateLimit(a, 1, 60_000)).toBe(false);
-    expect(rateLimit(b, 1, 60_000)).toBe(true);
+    await rateLimit(a, 1, 60_000);
+    expect(await rateLimit(a, 1, 60_000)).toBe(false);
+    expect(await rateLimit(b, 1, 60_000)).toBe(true);
   });
 });

@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const email = String(body?.email ?? '').trim().toLowerCase();
   const password = String(body?.password ?? '');
-  if (!rateLimit(`login:${email}`, 12, 60_000))
+  if (!(await rateLimit(`login:${email}`, 12, 60_000)))
     return NextResponse.json({ error: 'Too many attempts. Wait a minute.' }, { status: 429 });
   if (email.length > 254 || password.length > 200)
     return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });

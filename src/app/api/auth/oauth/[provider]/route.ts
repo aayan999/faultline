@@ -17,7 +17,7 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!isOAuthProvider(provider)) return loginError;
   const config = providerConfig(provider);
   if (!config) return loginError;
-  if (!rateLimit(`oauth-start:${req.headers.get('x-forwarded-for') ?? 'local'}`, 20, 60_000))
+  if (!(await rateLimit(`oauth-start:${req.headers.get('x-forwarded-for') ?? 'local'}`, 20, 60_000)))
     return loginError;
 
   const state = generateState();

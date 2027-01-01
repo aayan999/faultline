@@ -37,7 +37,7 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!isOAuthProvider(provider)) return fail();
   const config = providerConfig(provider);
   if (!config) return fail();
-  if (!rateLimit(`oauth-callback:${req.headers.get('x-forwarded-for') ?? 'local'}`, 20, 60_000))
+  if (!(await rateLimit(`oauth-callback:${req.headers.get('x-forwarded-for') ?? 'local'}`, 20, 60_000)))
     return fail();
   if (url.searchParams.get('error')) return fail();
 

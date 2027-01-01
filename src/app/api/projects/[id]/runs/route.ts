@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const rejected = crossOriginRejection(req); if (rejected) return rejected;
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
-  if (!rateLimit(`run:${user.id}`, 60, 60_000))
+  if (!(await rateLimit(`run:${user.id}`, 60, 60_000)))
     return NextResponse.json({ error: 'Simulation rate limit reached. Wait a minute.' }, { status: 429 });
   const { id } = await params;
   const project = await getProject(user.id, id);
